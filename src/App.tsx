@@ -1,122 +1,61 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react'
+import { normalizeRoomCode } from '../shared/protocol.ts'
+import { HomeScreen } from './lobby/HomeScreen.tsx'
+import { LobbyScreen } from './lobby/LobbyScreen.tsx'
+import { MatchPlaceholder } from './lobby/MatchPlaceholder.tsx'
+import { useLobby } from './lobby/useLobby.ts'
 
-function App() {
-  const [count, setCount] = useState(0)
+const readInviteCode = () => normalizeRoomCode(new URLSearchParams(location.search).get('room'))
+
+export default function App() {
+  const lobby = useLobby()
+  const [inviteCode, setInviteCode] = useState(readInviteCode)
+
+  // Drop ?room=… from the address bar once used, so leaving doesn't re-offer the same invite.
+  const consumeInvite = () => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+    setInviteCode(null)
+  }
+
+  let screen
+  if (lobby.restoring) {
+    screen = (
+      <main className="screen center">
+        <div className="spinner" />
+        <p>Reconnecting to your game…</p>
+        <button className="btn btn-ghost btn-small" onClick={lobby.leaveRoom}>
+          Cancel
+        </button>
+      </main>
+    )
+  } else if (lobby.room && lobby.me) {
+    screen =
+      lobby.room.phase === 'in-game' ? (
+        <MatchPlaceholder lobby={lobby} room={lobby.room} />
+      ) : (
+        <LobbyScreen lobby={lobby} room={lobby.room} me={lobby.me} />
+      )
+  } else {
+    screen = <HomeScreen lobby={lobby} inviteCode={inviteCode} onJoined={consumeInvite} />
+  }
 
   return (
     <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
+      {screen}
+      {lobby.error && <Toast message={lobby.error} onClose={lobby.clearError} />}
     </>
   )
 }
 
-export default App
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(onClose, 5000)
+    return () => clearTimeout(timer)
+  }, [message, onClose])
+
+  return (
+    <div className="toast" role="alert" onClick={onClose}>
+      {message}
+    </div>
+  )
+}
