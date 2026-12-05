@@ -107,8 +107,8 @@ test('preserves the first correct player and does not expose the answer publicly
   assert.ok(QUIZ_QUESTIONS.every((quizQuestion) => !('correctChoiceId' in toPublicQuizQuestion(quizQuestion))))
 })
 
-test('contains plugin and tool questions with unique IDs and valid answer keys', () => {
-  assert.ok(QUIZ_QUESTIONS.length >= 35)
+test('contains exactly 50 plugin and tool questions with unique IDs and valid answer keys', () => {
+  assert.equal(QUIZ_QUESTIONS.length, 50)
   assert.equal(new Set(QUIZ_QUESTIONS.map((quizQuestion) => quizQuestion.id)).size, QUIZ_QUESTIONS.length)
   const questionIds = new Set(QUIZ_QUESTIONS.map((quizQuestion) => quizQuestion.id))
   for (const id of ['ide-plugin-purpose', 'jetbrains-marketplace', 'toolbox-app', 'dottrace-profiler', 'dotmemory-profiler']) {
