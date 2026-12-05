@@ -1,64 +1,61 @@
 import { useEffect, useState } from 'react'
-import { QUIZ_QUESTIONS } from '../shared/quizQuestions.ts'
-import { QUIZ_TIMING, toPublicQuizQuestion } from '../shared/quiz.ts'
-import type { QuizRoundResult } from '../shared/quiz.ts'
-import { QuizOverlay } from './features/quiz/QuizOverlay.tsx'
-import type { QuizOverlayState } from './features/quiz/QuizOverlay.tsx'
-import './App.css'
+import { normalizeRoomCode } from '../shared/protocol.ts'
+import { HomeScreen } from './lobby/HomeScreen.tsx'
+import { LobbyScreen } from './lobby/LobbyScreen.tsx'
+import { MatchPlaceholder } from './lobby/MatchPlaceholder.tsx'
+import { useLobby } from './lobby/useLobby.ts'
 
-function createPreviewQuiz(): QuizOverlayState {
-  const question = QUIZ_QUESTIONS[Math.floor(Math.random() * QUIZ_QUESTIONS.length)]
+const readInviteCode = () => normalizeRoomCode(new URLSearchParams(location.search).get('room'))
 
-  return {
-    roundId: 'preview-round',
-    question: toPublicQuizQuestion(question),
-    endsAt: Date.now() + QUIZ_TIMING.answerWindowMs,
-    status: 'active',
-  }
-}
+export default function App() {
+  const lobby = useLobby()
+  const [inviteCode, setInviteCode] = useState(readInviteCode)
 
-function createPreviewResult(quiz: Extract<QuizOverlayState, { status: 'active' }>): QuizOverlayState {
-  const question = QUIZ_QUESTIONS.find((item) => item.id === quiz.question.id)
-  if (!question) throw new Error(`Unknown preview question: ${quiz.question.id}`)
-
-  const result: QuizRoundResult = {
-    roundId: quiz.roundId,
-    questionId: quiz.question.id,
-    correctChoiceId: question.correctChoiceId,
-    firstCorrectPlayerId: 'Player 2',
-    answerCount: 3,
+  // Drop ?room=… from the address bar once used, so leaving doesn't re-offer the same invite.
+  const consumeInvite = () => {
+    if (location.search) history.replaceState(null, '', location.pathname)
+    setInviteCode(null)
   }
 
-  return { ...quiz, status: 'completed', result }
-}
-
-function App() {
-  const [quiz, setQuiz] = useState<QuizOverlayState>(createPreviewQuiz)
-  const [submittedChoiceId, setSubmittedChoiceId] = useState<string | null>(null)
-
-  useEffect(() => {
-    if (quiz.status !== 'active') return
-
-    const timeoutId = window.setTimeout(() => {
-      setQuiz((currentQuiz) =>
-        currentQuiz.status === 'active' && currentQuiz.roundId === quiz.roundId
-          ? createPreviewResult(currentQuiz)
-          : currentQuiz,
+  let screen
+  if (lobby.restoring) {
+    screen = (
+      <main className="screen center">
+        <div className="spinner" />
+        <p>Reconnecting to your game…</p>
+        <button className="btn btn-ghost btn-small" onClick={lobby.leaveRoom}>
+          Cancel
+        </button>
+      </main>
+    )
+  } else if (lobby.room && lobby.me) {
+    screen =
+      lobby.room.phase === 'in-game' ? (
+        <MatchPlaceholder lobby={lobby} room={lobby.room} />
+      ) : (
+        <LobbyScreen lobby={lobby} room={lobby.room} me={lobby.me} />
       )
-    }, Math.max(0, quiz.endsAt - Date.now()))
-
-    return () => window.clearTimeout(timeoutId)
-  }, [quiz.endsAt, quiz.roundId, quiz.status])
+  } else {
+    screen = <HomeScreen lobby={lobby} inviteCode={inviteCode} onJoined={consumeInvite} />
+  }
 
   return (
-    <main className={`app-preview${quiz.status === 'completed' ? ' app-preview--result' : ''}`}>
-      <QuizOverlay
-        quiz={quiz}
-        submittedChoiceId={submittedChoiceId}
-        onAnswer={setSubmittedChoiceId}
-      />
-    </main>
+    <>
+      {screen}
+      {lobby.error && <Toast message={lobby.error} onClose={lobby.clearError} />}
+    </>
   )
 }
 
-export default App
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => {
+    const timer = setTimeout(onClose, 5000)
+    return () => clearTimeout(timer)
+  }, [message, onClose])
+
+  return (
+    <div className="toast" role="alert" onClick={onClose}>
+      {message}
+    </div>
+  )
+}

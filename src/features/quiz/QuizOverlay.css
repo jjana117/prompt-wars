@@ -3,22 +3,19 @@
   display: grid;
   flex: 1;
   place-items: center;
-  width: 100%;
-  min-height: 28rem;
-  padding: clamp(1rem, 4vw, 2rem);
-  border-radius: 1.5rem;
-  background: linear-gradient(145deg, #e8ebf3 0%, #dfe4ee 100%);
-}
-
-.quiz-overlay--completed {
   position: fixed;
   z-index: 10;
   inset: 0;
   width: 100vw;
   height: 100svh;
   min-height: 100svh;
-  padding: clamp(1.5rem, 5vw, 4rem);
+  padding: clamp(1rem, 4vw, 2rem);
   border-radius: 0;
+  background: linear-gradient(145deg, #e8ebf3 0%, #dfe4ee 100%);
+}
+
+.quiz-overlay--completed {
+  padding: clamp(1.5rem, 5vw, 4rem);
   background: radial-gradient(ellipse at top, #eef2f8 0%, #dfe4ee 75%);
 }
 

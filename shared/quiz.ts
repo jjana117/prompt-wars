@@ -1,6 +1,7 @@
 export const QUIZ_TIMING = {
   intervalMs: 20_000,
   answerWindowMs: 5_000,
+  resultDisplayMs: 3_000,
 } as const
 
 export interface QuizChoice {
@@ -30,6 +31,23 @@ export interface QuizRoundResult {
   firstCorrectPlayerId: string | null
   answerCount: number
 }
+
+export type PublicQuizRoundState =
+  | {
+      roundId: string
+      question: PublicQuizQuestion
+      startedAt: number
+      endsAt: number
+      status: 'active'
+    }
+  | {
+      roundId: string
+      question: PublicQuizQuestion
+      startedAt: number
+      endsAt: number
+      status: 'completed'
+      result: QuizRoundResult
+    }
 
 export interface QuizRound {
   id: string
