@@ -47,7 +47,6 @@ export function QuizOverlay({ quiz, submittedChoiceId, onAnswer }: QuizOverlayPr
         aria-labelledby="quiz-result-answer"
       >
         <div className="quiz-overlay__card quiz-overlay__card--result">
-          <p className="quiz-overlay__eyebrow">Brain Boost</p>
           <div className="quiz-overlay__result quiz-overlay__result--fullscreen" aria-live="assertive">
             <p className="quiz-overlay__result-label">Time's up · correct answer</p>
             <h2 className="quiz-overlay__result-answer" id="quiz-result-answer">
@@ -68,7 +67,6 @@ export function QuizOverlay({ quiz, submittedChoiceId, onAnswer }: QuizOverlayPr
     <section className="quiz-overlay" role="region" aria-labelledby="quiz-title">
       <div className="quiz-overlay__card">
         <div className="quiz-overlay__topline">
-          <p className="quiz-overlay__eyebrow">Brain Boost</p>
           <p className="quiz-overlay__timer" aria-live="polite">
             <span aria-hidden="true">⏱</span> {remainingSeconds}s
           </p>

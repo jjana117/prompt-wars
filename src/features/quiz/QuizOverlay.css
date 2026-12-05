@@ -47,12 +47,11 @@
 .quiz-overlay__topline {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 1rem;
   margin-bottom: 1.25rem;
 }
 
-.quiz-overlay__eyebrow,
 .quiz-overlay__result-label {
   margin: 0;
   color: #5c6475;
