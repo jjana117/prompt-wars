@@ -331,4 +331,59 @@ export const QUIZ_QUESTIONS: readonly QuizQuestion[] = [
     ],
     correctChoiceId: 'domain-languages',
   },
+  {
+    id: 'ide-plugin-purpose',
+    prompt: 'What can an IDE plugin do?',
+    choices: [
+      { id: 'add-ide-features', label: 'Add features such as language support or integrations' },
+      { id: 'replace-operating-system', label: 'Replace the computer operating system' },
+      { id: 'create-hardware', label: 'Build physical computer components' },
+      { id: 'remove-source-code', label: 'Automatically remove a project’s source code' },
+    ],
+    correctChoiceId: 'add-ide-features',
+  },
+  {
+    id: 'jetbrains-marketplace',
+    prompt: 'Where can you find plugins for JetBrains IDEs?',
+    choices: [
+      { id: 'marketplace', label: 'JetBrains Marketplace' },
+      { id: 'teamcity-build', label: 'TeamCity build history' },
+      { id: 'kotlin-playground', label: 'Kotlin Playground' },
+      { id: 'youtrack-board', label: 'A YouTrack agile board' },
+    ],
+    correctChoiceId: 'marketplace',
+  },
+  {
+    id: 'toolbox-app',
+    prompt: 'What is the JetBrains Toolbox App mainly used for?',
+    choices: [
+      { id: 'manage-ides', label: 'Install and manage JetBrains IDEs and tools' },
+      { id: 'design-websites', label: 'Design and host websites' },
+      { id: 'track-bugs', label: 'Track issues for a software team' },
+      { id: 'query-databases', label: 'Write and run database queries' },
+    ],
+    correctChoiceId: 'manage-ides',
+  },
+  {
+    id: 'dottrace-profiler',
+    prompt: 'Which JetBrains tool profiles the performance of .NET applications?',
+    choices: [
+      { id: 'dottrace', label: 'dotTrace' },
+      { id: 'datagrip-profiler', label: 'DataGrip' },
+      { id: 'youtrack-profiler', label: 'YouTrack' },
+      { id: 'teamcity-profiler', label: 'TeamCity' },
+    ],
+    correctChoiceId: 'dottrace',
+  },
+  {
+    id: 'dotmemory-profiler',
+    prompt: 'Which JetBrains tool helps analyze memory use in .NET applications?',
+    choices: [
+      { id: 'dotmemory', label: 'dotMemory' },
+      { id: 'webstorm-memory', label: 'WebStorm' },
+      { id: 'qodana-memory', label: 'Qodana' },
+      { id: 'teamcity-memory', label: 'TeamCity' },
+    ],
+    correctChoiceId: 'dotmemory',
+  },
 ]
