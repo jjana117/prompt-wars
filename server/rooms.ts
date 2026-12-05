@@ -23,6 +23,7 @@ import {
   type Match,
   type MatchRules,
 } from './match.ts'
+import { MAX_MAP_PLAYERS, MIN_MAP_PLAYERS } from './fight/maps.ts'
 
 export { RoomError }
 
@@ -71,8 +72,9 @@ export class RoomManager {
 
   constructor(options: RoomManagerOptions = {}) {
     this.maxRooms = options.maxRooms ?? 100
-    this.minPlayers = options.minPlayers ?? DEFAULT_MIN_PLAYERS
-    this.maxPlayers = options.maxPlayers ?? DEFAULT_MAX_PLAYERS
+    // Every arena is built for 2-6 players, so the limits stay within that range.
+    this.minPlayers = Math.max(options.minPlayers ?? DEFAULT_MIN_PLAYERS, MIN_MAP_PLAYERS)
+    this.maxPlayers = Math.min(options.maxPlayers ?? DEFAULT_MAX_PLAYERS, MAX_MAP_PLAYERS)
     this.matchRules = { ...DEFAULT_MATCH_RULES, ...options.matchRules }
     this.now = options.now ?? Date.now
   }

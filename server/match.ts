@@ -19,7 +19,7 @@ import {
 } from './fight/application/battle.ts'
 import { Arena } from './fight/domain/Arena.ts'
 import { STARTING_HP } from './fight/domain/combatRules.ts'
-import { SWITCHYARD } from './fight/maps.ts'
+import { pickMap } from './fight/maps.ts'
 
 export interface MatchRules {
   /** The prompting window before the battle. Strategies are final after it. */
@@ -56,6 +56,7 @@ export interface Match {
   phaseEndsAt: number
   fighters: Map<string, Fighter>
   arena: Arena
+  arenaName: string
   arenaRows: readonly string[]
   battle: BattleState
   /** The battle is paused while the Brain Boost quiz runs. */
@@ -67,8 +68,14 @@ export interface Match {
 
 export type BeatOutcome = 'continue' | 'quiz' | 'finished'
 
-export function createMatch(playerIds: readonly string[], now: number, rules: MatchRules): Match {
-  const arena = new Arena(SWITCHYARD)
+export function createMatch(
+  playerIds: readonly string[],
+  now: number,
+  rules: MatchRules,
+  random: () => number = Math.random,
+): Match {
+  const map = pickMap(playerIds.length, random)
+  const arena = new Arena(map)
   const strategies = new Map(playerIds.map((id) => [id, copyStrategy(DEFAULT_STRATEGY)]))
   return {
     round: 1,
@@ -78,7 +85,8 @@ export function createMatch(playerIds: readonly string[], now: number, rules: Ma
       playerIds.map((playerId) => [playerId, { playerId, strategy: null, prompt: null, strategyLocked: false }]),
     ),
     arena,
-    arenaRows: SWITCHYARD.rows,
+    arenaName: map.name,
+    arenaRows: map.rows,
     battle: createBattle(arena, playerIds, strategies),
     pausedForQuiz: false,
     result: null,
@@ -200,6 +208,7 @@ export function toPublicMatch(match: Match, now: number, look: FighterLook): Pub
     pausedForQuiz: match.pausedForQuiz,
     lastReward: match.lastReward,
     result: match.result && { winnerId: match.result.winnerId, reason: match.result.reason },
+    arenaName: match.arenaName,
     arenaRows: match.arenaRows,
     frame: battleFrame(match, look),
     fighters: [...match.fighters.values()].map((f) => ({

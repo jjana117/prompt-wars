@@ -11,7 +11,7 @@ export const ROOM_CODE_LENGTH = 4
 export const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const NICKNAME_MAX_LENGTH = 16
 export const DEFAULT_MIN_PLAYERS = 2
-export const DEFAULT_MAX_PLAYERS = 4
+export const DEFAULT_MAX_PLAYERS = 6
 
 export type RoomPhase = 'lobby' | 'in-game'
 
@@ -54,6 +54,8 @@ export interface PublicMatchState {
   lastReward: { roundId: string; playerId: string; hp: number } | null
   /** Set when the match is finished. winnerId is null for a draw. */
   result: { winnerId: string | null; reason: 'knockout' | 'beat-limit' } | null
+  /** Name of the arena picked for this match. */
+  arenaName: string
   /** Arena layout: '.' floor, '#' wall, '~' gap. */
   arenaRows: readonly string[]
   /** Latest battle beat, drawn by the host screen. */

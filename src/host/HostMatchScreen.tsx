@@ -36,7 +36,7 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
         )}
         <div className="host-header-actions">
           <span className="hint">
-            Room <strong className="mono">{room.code}</strong>
+            Arena <strong>{match.arenaName}</strong> · Room <strong className="mono">{room.code}</strong>
           </span>
           {match.phase === 'finished' ? (
             <button className="btn btn-primary btn-small" disabled={lobby.busy} onClick={lobby.endMatch}>
