@@ -18,6 +18,8 @@ interface RoomQuiz {
   lastStartedAt: number
   round: QuizRound | null
   timers: Set<unknown>
+  /** Set for a one-off round (runRound): called after the result has been shown, instead of scheduling more rounds. */
+  onFinished?: () => void
 }
 
 export interface QuizCoordinatorOptions {
@@ -67,6 +69,24 @@ export class QuizCoordinator {
     }
     this.rooms.set(roomCode, quiz)
     this.scheduleNextRound(quiz, quiz.lastStartedAt + this.intervalMs)
+  }
+
+  /**
+   * Runs a single quiz round right away (e.g. to pause a battle). `onFinished` is called once the result has been
+   * shown and the quiz is cleared. Stopping the room cancels it without calling `onFinished`.
+   */
+  runRound(roomCode: string, playerIds: readonly string[], onFinished: () => void): void {
+    this.stopRoom(roomCode)
+    const quiz: RoomQuiz = {
+      roomCode,
+      playerIds: [...playerIds],
+      lastStartedAt: this.now(),
+      round: null,
+      timers: new Set(),
+      onFinished,
+    }
+    this.rooms.set(roomCode, quiz)
+    this.startRound(quiz)
   }
 
   stopRoom(roomCode: string): void {
@@ -121,6 +141,12 @@ export class QuizCoordinator {
     this.options.publish(quiz.roomCode, this.toPublicState(round))
     this.schedule(quiz, () => {
       quiz.round = null
+      if (quiz.onFinished) {
+        this.rooms.delete(quiz.roomCode)
+        this.options.publish(quiz.roomCode, null)
+        quiz.onFinished()
+        return
+      }
       this.options.publish(quiz.roomCode, null)
       this.scheduleNextRound(quiz, quiz.lastStartedAt + this.intervalMs)
     }, this.resultDisplayMs)

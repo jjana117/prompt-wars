@@ -21,7 +21,8 @@ const rooms = new RoomManager({
   maxPlayers: envInt('MAX_PLAYERS'),
   matchRules: {
     ...(envInt('STRATEGY_SECONDS') && { strategyMs: envInt('STRATEGY_SECONDS')! * 1000 }),
-    ...(envInt('BATTLE_SECONDS') && { battleMs: envInt('BATTLE_SECONDS')! * 1000 }),
+    ...(envInt('BATTLE_BEATS') && { beatsPerBattle: Math.max(3, Math.round(envInt('BATTLE_BEATS')! / 3) * 3) }),
+    ...(envInt('BEAT_MS') && { beatMs: envInt('BEAT_MS')! }),
   },
 })
 
@@ -67,9 +68,8 @@ const lobby = registerLobby(io, rooms, {
   onGameStart: (room) => {
     console.log(`[lobby] Room ${room.code} started a match with ${room.players.length} players`)
   },
-  // Quizzes pop up only during battles, never while players are building their strategy.
-  // TODO(game-logic): start the battle engine here (strategies + prompts are in room.match.fighters).
-  onBattleStart: (room) => quizzes.startRoom(room.code, room.players.map((player) => player.id)),
+  // Once per battle phase the battle pauses for a Brain Boost quiz on every phone, then resumes.
+  onQuizBreak: (roomCode, playerIds, resume) => quizzes.runRound(roomCode, playerIds, resume),
   onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),
   onRoomClosed: (roomCode) => quizzes.stopRoom(roomCode),
 })

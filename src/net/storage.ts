@@ -39,7 +39,7 @@ const STRATEGY_KEY = 'promptWars.strategy'
 export function loadStrategy(): Strategy | null {
   const s = read(sessionStorage, STRATEGY_KEY) as Strategy | null
   // The "specific player" target is checked against the current opponents by the prompt builder.
-  return s && isStrategy({ ...s, target: 'closest', targetPlayerId: null }, []) ? s : null
+  return s && isStrategy({ ...s, target: { kind: 'closest' } }, []) ? s : null
 }
 
 export function saveStrategy(strategy: Strategy): void {

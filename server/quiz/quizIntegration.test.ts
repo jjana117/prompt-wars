@@ -36,12 +36,13 @@ function waitFor<E extends 'quiz:state' | 'room:state'>(
 
 const quizIs = (status: 'active' | 'completed') => (state: PublicQuizRoundState | null) => state?.status === status
 
-test('host screen + two phones: start, lock strategies, battle, shared quiz and reward', { timeout: 10_000 }, async () => {
+test('host screen + two phones: start, lock strategies, battle pauses for a shared quiz, reward, battle resumes', { timeout: 10_000 }, async () => {
   const httpServer = createServer()
   const io: GameServer = new Server(httpServer)
-  const rooms = new RoomManager()
+  // Fast beats; the quiz pauses the battle after two beats.
+  const rooms = new RoomManager({ matchRules: { beatMs: 30, quizAfterBeat: 2 } })
   const lobby = registerLobby(io, rooms, {
-    onBattleStart: (room) => quizzes.startRoom(room.code, room.players.map((player) => player.id)),
+    onQuizBreak: (roomCode, playerIds, resume) => quizzes.runRound(roomCode, playerIds, resume),
     onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),
     onRoomClosed: (roomCode) => quizzes.stopRoom(roomCode),
   })
@@ -54,7 +55,7 @@ test('host screen + two phones: start, lock strategies, battle, shared quiz and 
     },
     intervalMs: 50,
     answerWindowMs: 3_000,
-    resultDisplayMs: 1_000,
+    resultDisplayMs: 300,
   })
   registerQuizHandlers(io, rooms, quizzes)
   const clients: TestClient[] = []
@@ -91,14 +92,17 @@ test('host screen + two phones: start, lock strategies, battle, shared quiz and 
     assert.ok(started.ok, 'any player can start the match')
     await strategyPhase
 
-    // The quiz only starts once the battle does, i.e. after everyone locked in a strategy.
+    // Locking in early starts the battle; the quiz pauses it after a couple of beats.
     const battle = waitFor(host, 'room:state', (room: RoomState) => room.match?.phase === 'battle')
+    const paused = waitFor(host, 'room:state', (room: RoomState) => room.match?.pausedForQuiz === true)
     const activeStates = clients.map((client) => waitFor(client, 'quiz:state', quizIs('active')))
     for (const client of [one, two]) {
       const locked = await client.timeout(2_000).emitWithAck('strategy:submit', DEFAULT_STRATEGY)
       assert.ok(locked.ok)
     }
     await battle
+    const pausedState = await paused
+    assert.equal(pausedState.match!.frame.beat, 2, 'the battle played two beats before the quiz')
     const [hostActive, firstActive, secondActive] = await Promise.all(activeStates)
     assert.deepEqual(firstActive, secondActive)
     assert.deepEqual(hostActive, firstActive, 'the host screen sees the same quiz')
@@ -120,6 +124,9 @@ test('host screen + two phones: start, lock strategies, battle, shared quiz and 
       assert.equal(firstCompleted.result.firstCorrectPlayerId, playerOne.id)
       assert.deepEqual(room!.match!.lastReward, { roundId: firstCompleted.roundId, playerId: playerOne.id, hp: 2 })
     }
+
+    // After the result, the battle resumes and plays more beats.
+    await waitFor(host, 'room:state', (state: RoomState) => !state.match?.pausedForQuiz && (state.match?.frame.beat ?? 0) > 2)
 
     // The host ends the match: everyone goes back to the lobby.
     const ended = await host.timeout(2_000).emitWithAck('host:end-match')

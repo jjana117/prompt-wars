@@ -12,9 +12,17 @@ import {
   type RoomPhase,
   type RoomState,
 } from '../shared/protocol.ts'
-import { isRobotLook, type RobotLook } from '../shared/robots.ts'
+import { getPalette, isRobotLook, type RobotLook } from '../shared/robots.ts'
 import { RoomError } from './errors.ts'
-import { createMatch, DEFAULT_MATCH_RULES, removeFighter, toPublicMatch, type Match, type MatchRules } from './match.ts'
+import {
+  createMatch,
+  DEFAULT_MATCH_RULES,
+  removeFighter,
+  toPublicMatch,
+  type FighterLook,
+  type Match,
+  type MatchRules,
+} from './match.ts'
 
 export { RoomError }
 
@@ -205,7 +213,7 @@ export class RoomManager {
       hostConnected: room.hostConnected,
       minPlayers: this.minPlayers,
       maxPlayers: this.maxPlayers,
-      match: room.match ? toPublicMatch(room.match, this.now()) : null,
+      match: room.match ? toPublicMatch(room.match, this.now(), this.fighterLook(room)) : null,
       players: [...room.players.values()].map((p) => ({
         id: p.id,
         nickname: p.nickname,
@@ -213,6 +221,17 @@ export class RoomManager {
         ready: p.ready,
         connected: p.connected,
       })),
+    }
+  }
+
+  /** How each player's robot looks in the battle: their nickname and mascot color. */
+  fighterLook(room: Room): FighterLook {
+    return {
+      name: (id) => room.players.get(id)?.nickname ?? 'Robot',
+      color: (id) => {
+        const look = room.players.get(id)?.look
+        return parseInt(getPalette(look?.palette ?? 'purple').from.slice(1), 16)
+      },
     }
   }
 

@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import type { PublicMatchState, PublicPlayer, RoomState } from '../../shared/protocol.ts'
+import { HealthBar } from '../components/HealthBar.tsx'
+import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { QuizOverlay } from '../features/quiz/QuizOverlay.tsx'
 import type { Lobby } from '../lobby/useLobby.ts'
 import { BattleHud } from './BattleHud.tsx'
@@ -47,6 +49,8 @@ export function PlayerMatchScreen({ lobby, room, me, match }: Props) {
     )
   }
 
+  if (match.phase === 'finished') return <MatchResults room={room} me={me} match={match} />
+
   return (
     <>
       {match.phase === 'strategy' ? (
@@ -57,5 +61,35 @@ export function PlayerMatchScreen({ lobby, room, me, match }: Props) {
       )}
       {overlay}
     </>
+  )
+}
+
+/** Phone when the match is over: who won and the final health of every robot. */
+function MatchResults({ room, me, match }: { room: RoomState; me: PublicPlayer; match: PublicMatchState }) {
+  const winnerId = match.result?.winnerId ?? null
+  const winner = room.players.find((p) => p.id === winnerId)
+  const ranking = [...match.fighters].sort((a, b) => b.hp - a.hp)
+  return (
+    <main className="screen center results">
+      {winner ? <RobotAvatar look={winner.look} size={140} className="bob" /> : null}
+      <h1 className="logo">{winnerId === me.id ? 'You win! 🏆' : winner ? `${winner.nickname} wins!` : 'Draw!'}</h1>
+      <p className="hint">
+        {match.result?.reason === 'knockout' ? 'Last robot standing.' : 'Time is up: the highest HP wins.'}
+      </p>
+      <ol className="results-list">
+        {ranking.map((fighter) => {
+          const player = room.players.find((p) => p.id === fighter.playerId)
+          if (!player) return null
+          return (
+            <li key={fighter.playerId} className={fighter.playerId === me.id ? 'is-me' : ''}>
+              <RobotAvatar look={player.look} size={40} />
+              <span className="player-name">{player.nickname}</span>
+              <HealthBar hp={fighter.hp} maxHp={fighter.maxHp} showLabel />
+            </li>
+          )
+        })}
+      </ol>
+      <p className="hint">The host can start a new round from the big screen.</p>
+    </main>
   )
 }

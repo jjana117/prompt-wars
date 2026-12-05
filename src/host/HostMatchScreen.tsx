@@ -1,52 +1,78 @@
+import { useMemo } from 'react'
+import type { BattleFrame } from '../../shared/battle.ts'
 import type { PublicMatchState, RoomState } from '../../shared/protocol.ts'
 import type { PublicQuizRoundState } from '../../shared/quiz.ts'
+import { robotDataUrl } from '../../shared/robotSvg.ts'
 import { HealthBar } from '../components/HealthBar.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
+import { BattleCanvas } from '../fight/BattleCanvas.tsx'
 import type { Lobby } from '../lobby/useLobby.ts'
-import { Arena } from './Arena.tsx'
 
-/** The big screen during a match: the arena, everyone's health, and what phase the match is in. */
+/** The big screen during a match: the live battle, everyone's health, and what phase the match is in. */
 export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: RoomState; match: PublicMatchState }) {
-  const secondsLeft = useCountdown(match.phaseEndsAt, lobby.clockOffset)
+  const secondsLeft = useCountdown(match.phase === 'finished' ? null : match.phaseEndsAt, lobby.clockOffset)
   const lockedIn = match.fighters.filter((f) => f.strategyLocked).length
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.nickname ?? 'Someone'
-  const isBattle = match.phase === 'battle'
+  const frame = useFrameWithMascots(match.frame, room)
+  // A new array arrives with every update; the canvas restarts Phaser when `rows` changes, so keep it stable.
+  const rowsKey = match.arenaRows.join('|')
+  const rows = useMemo(() => rowsKey.split('|'), [rowsKey])
+  const title =
+    match.phase === 'finished' ? 'Match over' : match.phase === 'battle' ? (match.pausedForQuiz ? 'Brain Boost!' : 'Battle!') : 'Prompting'
 
   return (
     <main className="host-screen host-match">
       <header className="host-header">
         <div>
           <span className="eyebrow">Round {match.round}</span>
-          <h1 className="phase-title">{isBattle ? 'Battle!' : 'Strategy phase'}</h1>
+          <h1 className="phase-title">{title}</h1>
         </div>
-        <div className="phase-timer mono" aria-label="Time left in this phase">
-          {formatSeconds(secondsLeft)}
-        </div>
+        {match.phase !== 'finished' && (
+          <div className="phase-timer mono" aria-label="Time left in this phase">
+            {formatSeconds(secondsLeft)}
+          </div>
+        )}
         <div className="host-header-actions">
           <span className="hint">
             Room <strong className="mono">{room.code}</strong>
           </span>
-          <button
-            className="btn btn-ghost btn-small"
-            disabled={lobby.busy}
-            onClick={() => confirm('End the match and return to the lobby?') && lobby.endMatch()}
-          >
-            End match
-          </button>
+          {match.phase === 'finished' ? (
+            <button className="btn btn-primary btn-small" disabled={lobby.busy} onClick={lobby.endMatch}>
+              Back to lobby
+            </button>
+          ) : (
+            <button
+              className="btn btn-ghost btn-small"
+              disabled={lobby.busy}
+              onClick={() => confirm('End the match and return to the lobby?') && lobby.endMatch()}
+            >
+              End match
+            </button>
+          )}
         </div>
       </header>
 
       {!lobby.connected && <div className="banner">Connection lost. Reconnecting…</div>}
 
       <div className="host-match-grid">
-        <div className="arena-wrap">
-          <Arena players={room.players} fighters={match.fighters} fighting={isBattle} />
-          {!isBattle && (
+        <div className="arena-wrap arena-surface">
+          <BattleCanvas rows={rows} frame={frame} />
+          {match.phase === 'strategy' && (
             <div className="arena-overlay">
               <p className="arena-overlay-title">Players are prompting their robots…</p>
               <p className="hint">
-                {lockedIn}/{match.fighters.length} strategies locked in
+                {lockedIn}/{match.fighters.length} strategies locked in · the battle starts in {secondsLeft}s
+              </p>
+            </div>
+          )}
+          {match.phase === 'finished' && match.result && (
+            <div className="arena-overlay">
+              <p className="arena-overlay-title">
+                {match.result.winnerId ? `🏆 ${nameOf(match.result.winnerId)} wins!` : 'Draw!'}
+              </p>
+              <p className="hint">
+                {match.result.reason === 'knockout' ? 'Last robot standing.' : 'Time is up: highest HP wins.'}
               </p>
             </div>
           )}
@@ -54,20 +80,24 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
         </div>
 
         <aside className="card scoreboard">
-          <h2>Robots</h2>
-          <ul>
+          <h2>{match.phase === 'finished' ? 'Results' : 'Robots'}</h2>
+          <ol>
             {[...match.fighters]
               .sort((a, b) => b.hp - a.hp)
               .map((fighter) => {
                 const player = room.players.find((p) => p.id === fighter.playerId)
                 if (!player) return null
                 return (
-                  <li key={fighter.playerId} className={player.connected ? '' : 'offline'}>
+                  <li key={fighter.playerId} className={`${player.connected ? '' : 'offline'}${fighter.hp <= 0 ? ' knocked-out' : ''}`}>
                     <RobotAvatar look={player.look} size={52} />
                     <div className="scoreboard-info">
                       <span className="player-name">
+                        {match.result?.winnerId === fighter.playerId && '🏆 '}
                         {player.nickname}
-                        {!isBattle && <span className="hint">{fighter.strategyLocked ? ' ✓ locked in' : ' · thinking…'}</span>}
+                        {match.phase === 'strategy' && (
+                          <span className="hint">{fighter.strategyLocked ? ' ✓ locked in' : ' · prompting…'}</span>
+                        )}
+                        {fighter.hp <= 0 && <span className="hint"> · knocked out</span>}
                         {!player.connected && <span className="hint"> · offline</span>}
                       </span>
                       <HealthBar hp={fighter.hp} maxHp={fighter.maxHp} size="large" showLabel />
@@ -75,7 +105,7 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
                   </li>
                 )
               })}
-          </ul>
+          </ol>
           {match.lastReward && (
             <p className="reward-note" key={match.lastReward.roundId}>
               🧠 {nameOf(match.lastReward.playerId)} won the last Brain Boost: +{match.lastReward.hp} HP
@@ -84,6 +114,19 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
         </aside>
       </div>
     </main>
+  )
+}
+
+/** Adds each player's mascot image to the battle frame, so the arena shows mascots instead of default robots. */
+function useFrameWithMascots(frame: BattleFrame, room: RoomState): BattleFrame {
+  const looks = JSON.stringify(room.players.map((p) => [p.id, p.look]))
+  const portraits = useMemo(
+    () => new Map((JSON.parse(looks) as [string, Parameters<typeof robotDataUrl>[0]][]).map(([id, look]) => [id, robotDataUrl(look)])),
+    [looks],
+  )
+  return useMemo(
+    () => ({ ...frame, robots: frame.robots.map((robot) => ({ ...robot, portrait: portraits.get(robot.id) })) }),
+    [frame, portraits],
   )
 }
 
@@ -105,14 +148,14 @@ function QuizBanner({
         <span className="quiz-banner-tag">Brain Boost</span>
         <span>
           Answer: <strong>{correct?.label ?? '?'}</strong> ·{' '}
-          {quiz.result.firstCorrectPlayerId ? `${nameOf(quiz.result.firstCorrectPlayerId)} was first!` : 'Nobody got it right.'}
+          {quiz.result.firstCorrectPlayerId ? `${nameOf(quiz.result.firstCorrectPlayerId)} was first! +2 HP` : 'Nobody got it right.'}
         </span>
       </div>
     )
   }
   return (
     <div className="quiz-banner" role="status">
-      <span className="quiz-banner-tag">🧠 Brain Boost</span>
+      <span className="quiz-banner-tag">🧠 Brain Boost · battle paused</span>
       <span className="quiz-banner-question">{quiz.question.prompt}</span>
       <span className="hint">Answer on your phone · {secondsLeft}s</span>
     </div>

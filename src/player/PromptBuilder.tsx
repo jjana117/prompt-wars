@@ -1,16 +1,16 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { PublicMatchState, PublicPlayer, RoomState } from '../../shared/protocol.ts'
 import {
-  conflictsWith,
+  copyStrategy,
   DEFAULT_STRATEGY,
   isStrategy,
-  MAX_MODIFIERS,
-  MODIFIERS,
+  LOW_HEALTH,
+  MAX_POSITIONING,
   PLAYSTYLES,
+  POSITIONING,
   strategyToPrompt,
   TARGETS,
   WEAPONS,
-  type ModifierId,
   type Strategy,
 } from '../../shared/strategy.ts'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
@@ -25,19 +25,21 @@ interface Props {
   match: PublicMatchState
 }
 
+type Positioning = Strategy['positioning'][number]
+
 /** Makes a saved strategy valid for the current opponents (e.g. a targeted player who left). */
 function usableStrategy(strategy: Strategy | null, opponentIds: string[]): Strategy {
-  if (!strategy) return DEFAULT_STRATEGY
-  const fixed =
-    strategy.target === 'player' && !opponentIds.includes(strategy.targetPlayerId ?? '')
-      ? { ...strategy, target: 'closest' as const, targetPlayerId: null }
+  if (!strategy) return copyStrategy(DEFAULT_STRATEGY)
+  const fixed: Strategy =
+    strategy.target.kind === 'specific' && !opponentIds.includes(strategy.target.robotId)
+      ? { ...strategy, target: { kind: 'closest' } }
       : strategy
-  return isStrategy(fixed, opponentIds) ? fixed : DEFAULT_STRATEGY
+  return isStrategy(fixed, opponentIds) ? copyStrategy(fixed) : copyStrategy(DEFAULT_STRATEGY)
 }
 
 /** Phone during the strategy phase: build the prompt for your robot from blocks. */
 export function PromptBuilder({ lobby, room, me, match }: Props) {
-  const opponents = room.players.filter((p) => p.id !== me.id)
+  const opponents = room.players.filter((p) => p.id !== me.id && match.fighters.some((f) => f.playerId === p.id))
   const opponentIds = opponents.map((p) => p.id)
   const [draft, setDraft] = useState(() => usableStrategy(loadStrategy(), opponentIds))
   const [editing, setEditing] = useState(false)
@@ -49,10 +51,10 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const valid = isStrategy(draft, opponentIds)
 
   const update = (patch: Partial<Strategy>) => setDraft((d) => ({ ...d, ...patch }))
-  const toggleModifier = (id: ModifierId) =>
+  const togglePositioning = (id: Positioning) =>
     setDraft((d) => ({
       ...d,
-      modifiers: d.modifiers.includes(id) ? d.modifiers.filter((m) => m !== id) : [...d.modifiers, id],
+      positioning: d.positioning.includes(id) ? d.positioning.filter((p) => p !== id) : [...d.positioning, id],
     }))
 
   const lockIn = async () => {
@@ -62,9 +64,9 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const topbar = (
     <header className="match-topbar">
       <span>
-        Round {match.round} · <strong>Build your strategy</strong>
+        Round {match.round} · <strong>Prompt your robot</strong>
       </span>
-      <span className="timer-pill mono">{formatSeconds(secondsLeft)}</span>
+      <span className={`timer-pill mono${secondsLeft <= 5 ? ' urgent' : ''}`}>{formatSeconds(secondsLeft)}</span>
     </header>
   )
 
@@ -108,28 +110,36 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
             key={t.id}
             icon={t.icon}
             label={t.name}
-            selected={draft.target === t.id}
-            disabled={t.id === 'player' && opponents.length === 0}
+            selected={draft.target.kind === t.id}
+            disabled={t.id === 'specific' && opponents.length === 0}
             onClick={() =>
-              update({ target: t.id, targetPlayerId: t.id === 'player' ? (draft.targetPlayerId ?? opponentIds[0] ?? null) : null })
+              update({
+                target:
+                  t.id === 'specific'
+                    ? { kind: 'specific', robotId: draft.target.kind === 'specific' ? draft.target.robotId : opponentIds[0] }
+                    : { kind: t.id },
+              })
             }
           />
         ))}
       </BlockGroup>
-      {draft.target === 'player' && (
+      {draft.target.kind === 'specific' && (
         <div className="target-picker" role="group" aria-label="Choose a player to target">
-          {opponents.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className={`option${draft.targetPlayerId === p.id ? ' selected' : ''}`}
-              aria-pressed={draft.targetPlayerId === p.id}
-              onClick={() => update({ targetPlayerId: p.id })}
-            >
-              <RobotAvatar look={p.look} size={44} />
-              <span>{p.nickname}</span>
-            </button>
-          ))}
+          {opponents.map((p) => {
+            const selected = draft.target.kind === 'specific' && draft.target.robotId === p.id
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`option${selected ? ' selected' : ''}`}
+                aria-pressed={selected}
+                onClick={() => update({ target: { kind: 'specific', robotId: p.id } })}
+              >
+                <RobotAvatar look={p.look} size={44} />
+                <span>{p.nickname}</span>
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -139,19 +149,31 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
             key={w.id}
             icon={w.icon}
             label={w.name}
-            detail={`${w.damage} dmg · range ${w.range}`}
-            selected={draft.weapon === w.id}
-            onClick={() => update({ weapon: w.id })}
+            detail={w.detail}
+            selected={draft.preferredWeapon === w.id}
+            onClick={() => update({ preferredWeapon: w.id })}
           />
         ))}
       </BlockGroup>
 
-      <BlockGroup title="Modifiers" hint={`optional · up to ${MAX_MODIFIERS}`}>
-        {MODIFIERS.map((m) => {
-          const selected = draft.modifiers.includes(m.id)
-          const blocked = !selected && (draft.modifiers.length >= MAX_MODIFIERS || conflictsWith(m.id, draft.modifiers))
+      <BlockGroup title="When your health is low">
+        {LOW_HEALTH.map((l) => (
+          <Block key={l.id} icon={l.icon} label={l.name} selected={draft.lowHealth === l.id} onClick={() => update({ lowHealth: l.id })} />
+        ))}
+      </BlockGroup>
+
+      <BlockGroup title="Movement" hint={`optional · up to ${MAX_POSITIONING}`}>
+        {POSITIONING.map((m) => {
+          const selected = draft.positioning.includes(m.id)
           return (
-            <Block key={m.id} icon={m.icon} label={m.name} selected={selected} disabled={blocked} onClick={() => toggleModifier(m.id)} />
+            <Block
+              key={m.id}
+              icon={m.icon}
+              label={m.name}
+              selected={selected}
+              disabled={!selected && draft.positioning.length >= MAX_POSITIONING}
+              onClick={() => togglePositioning(m.id)}
+            />
           )
         })}
       </BlockGroup>
@@ -165,7 +187,7 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   )
 }
 
-function BlockGroup({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function BlockGroup({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <fieldset className="block-group">
       <legend>

@@ -1230,3 +1230,104 @@ h2 {
     transform: translateX(-50%) scale(0.9);
   }
 }
+
+/* ---------- Battle arena (Phaser canvas from src/fight) ---------- */
+
+.arena-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background:
+    radial-gradient(ellipse at 22% 70%, #601c5b 0%, transparent 49%),
+    radial-gradient(ellipse at 78% 25%, #252866 0%, transparent 52%),
+    #171124;
+}
+
+.arena-surface::before,
+.arena-surface::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: '';
+  pointer-events: none;
+}
+
+.arena-surface::before {
+  background: linear-gradient(122deg, #fe2857 2%, #af1df5 32%, transparent 64%);
+  clip-path: polygon(0 31%, 43% 0, 51% 0, 0 45%, 0 57%, 25% 41%, 0 69%);
+  opacity: 0.26;
+}
+
+.arena-surface::after {
+  background: linear-gradient(122deg, transparent 32%, #6b57ff 67%, #07c3f2);
+  clip-path: polygon(93% 4%, 100% 0, 100% 14%, 72% 34%, 100% 23%, 100% 37%, 56% 54%);
+  opacity: 0.31;
+}
+
+.battle-canvas {
+  position: relative;
+  width: min(100%, 1120px);
+  max-height: calc(100dvh - 9rem);
+  margin-inline: auto;
+}
+
+.battle-canvas canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.scoreboard ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.scoreboard li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.scoreboard li.offline,
+.scoreboard li.knocked-out {
+  opacity: 0.5;
+}
+
+.timer-pill.urgent {
+  background: rgb(255 92 92 / 0.25);
+  color: #ffb4b4;
+}
+
+/* Phone results */
+
+.results-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: min(100%, 360px);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.results-list li {
+  display: grid;
+  grid-template-columns: auto 1fr 110px;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.results-list li.is-me {
+  border-color: var(--pink);
+}

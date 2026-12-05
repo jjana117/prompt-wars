@@ -43,7 +43,9 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
         {reward?.playerId === me.id && <div className="reward-pop">+{reward.hp} HP · Hotfix!</div>}
       </section>
 
-      <p className="hud-watch">📺 Watch the battle on the big screen</p>
+      <p className="hud-watch">
+        {match.pausedForQuiz ? '🧠 Battle paused for the Brain Boost quiz' : '📺 Watch the battle on the big screen'}
+      </p>
 
       {strategy && (
         <section className="card hud-strategy">

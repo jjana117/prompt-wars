@@ -1,88 +1,103 @@
-// Prompt Builder blocks. Players pick one block from each of the first three categories and up to two
-// modifiers; the blocks are combined into a natural-language prompt for Junie.
+// Prompt Builder blocks. Each block maps directly onto the battle engine's StrategySelection
+// (server/fight/application/strategy.ts), so what players pick is exactly what their robot plans with.
 
-export const PLAYSTYLES = [
+import {
+  DEFAULT_STRATEGY as ENGINE_DEFAULT_STRATEGY,
+  type LowHealthBehavior,
+  type Playstyle,
+  type Positioning,
+  type StrategySelection,
+} from '../server/fight/application/strategy.ts'
+import { WEAPON_STATS, type WeaponId } from '../server/fight/domain/combatRules.ts'
+
+export type Strategy = StrategySelection
+export type TargetKind = 'closest' | 'weakest' | 'strongest' | 'specific'
+
+export const DEFAULT_STRATEGY: Strategy = ENGINE_DEFAULT_STRATEGY
+
+interface Block<Id extends string> {
+  readonly id: Id
+  readonly name: string
+  readonly icon: string
+  readonly phrase: string
+  readonly detail?: string
+}
+
+export const PLAYSTYLES: readonly Block<Playstyle>[] = [
   { id: 'aggressive', name: 'Aggressive', icon: '🔥', phrase: 'Play aggressively' },
   { id: 'defensive', name: 'Defensive', icon: '🛡️', phrase: 'Play defensively' },
   { id: 'balanced', name: 'Balanced', icon: '⚖️', phrase: 'Play a balanced game' },
   { id: 'unpredictable', name: 'Unpredictable', icon: '🎲', phrase: 'Play unpredictably' },
-] as const
+]
 
-export const TARGETS = [
+export const TARGETS: readonly Block<TargetKind>[] = [
   { id: 'closest', name: 'Closest enemy', icon: '📍', phrase: 'prioritize the closest enemy' },
   { id: 'weakest', name: 'Weakest enemy', icon: '🩹', phrase: 'prioritize the weakest enemy' },
   { id: 'strongest', name: 'Strongest enemy', icon: '💪', phrase: 'prioritize the strongest enemy' },
-  { id: 'player', name: 'Specific player', icon: '🎯', phrase: 'prioritize {player}' },
-] as const
-
-export const WEAPONS = [
-  { id: 'blast', name: 'Blast', icon: '💥', phrase: 'prefer blast attacks', damage: 3, range: 1 },
-  { id: 'laser', name: 'Laser', icon: '⚡', phrase: 'prefer laser attacks', damage: 2, range: 3 },
-  { id: 'sniper', name: 'Sniper', icon: '🔭', phrase: 'prefer sniper attacks', damage: 1, range: 5 },
-] as const
-
-export const MODIFIERS = [
-  { id: 'keep-distance', name: 'Keep distance', icon: '↔️', phrase: 'keep your distance' },
-  { id: 'hide', name: 'Hide behind walls', icon: '🧱', phrase: 'hide behind walls' },
-  { id: 'retreat-low-hp', name: 'Retreat at low HP', icon: '🏃', phrase: 'retreat when your health is low' },
-  { id: 'dodge', name: 'Dodge attacks', icon: '🌀', phrase: 'dodge incoming attacks' },
-  { id: 'never-retreat', name: 'Never retreat', icon: '🚫', phrase: 'never retreat' },
-  { id: 'center', name: 'Stay in the center', icon: '🎯', phrase: 'stay in the center of the arena' },
-] as const
-
-export const MAX_MODIFIERS = 2
-
-/** Modifier pairs that contradict each other and can't be combined. */
-export const CONFLICTING_MODIFIERS: readonly (readonly [ModifierId, ModifierId])[] = [
-  ['retreat-low-hp', 'never-retreat'],
-  ['keep-distance', 'center'],
+  { id: 'specific', name: 'Specific player', icon: '🎯', phrase: 'prioritize {player}' },
 ]
 
-export type PlaystyleId = (typeof PLAYSTYLES)[number]['id']
-export type TargetId = (typeof TARGETS)[number]['id']
-export type WeaponId = (typeof WEAPONS)[number]['id']
-export type ModifierId = (typeof MODIFIERS)[number]['id']
-
-export interface Strategy {
-  playstyle: PlaystyleId
-  target: TargetId
-  /** Set only when target is 'player'. */
-  targetPlayerId: string | null
-  weapon: WeaponId
-  modifiers: ModifierId[]
+const weaponNotes: Record<WeaponId, { name: string; icon: string; note: string }> = {
+  bomb: { name: 'Bomb', icon: '💣', note: 'splash hits nearby' },
+  laser: { name: 'Laser', icon: '⚡', note: 'pierces a clear lane' },
+  sniper: { name: 'Sniper', icon: '🔭', note: 'aims one beat first' },
 }
 
-export const DEFAULT_STRATEGY: Strategy = {
-  playstyle: 'balanced',
-  target: 'closest',
-  targetPlayerId: null,
-  weapon: 'laser',
-  modifiers: [],
-}
+export const WEAPONS: readonly Block<WeaponId>[] = (Object.keys(WEAPON_STATS) as WeaponId[]).map((id) => ({
+  id,
+  name: weaponNotes[id].name,
+  icon: weaponNotes[id].icon,
+  phrase: `prefer ${weaponNotes[id].name.toLowerCase()} attacks`,
+  detail: `${WEAPON_STATS[id].damage} dmg · range ${WEAPON_STATS[id].range} · ${weaponNotes[id].note}`,
+}))
+
+export const LOW_HEALTH: readonly Block<LowHealthBehavior>[] = [
+  { id: 'seek-cover', name: 'Retreat to cover', icon: '🏃', phrase: 'retreat to cover when your health is low' },
+  { id: 'hold-position', name: 'Hold position', icon: '🧍', phrase: 'hold your position when your health is low' },
+  { id: 'keep-pressing', name: 'Never retreat', icon: '🚫', phrase: 'never retreat, even at low health' },
+]
+
+export const POSITIONING: readonly Block<Positioning>[] = [
+  { id: 'keep-distance', name: 'Keep distance', icon: '↔️', phrase: 'keep your distance' },
+  { id: 'use-cover', name: 'Hide behind walls', icon: '🧱', phrase: 'hide behind walls' },
+  { id: 'dodge', name: 'Dodge attacks', icon: '🌀', phrase: 'dodge incoming sniper shots' },
+  { id: 'take-center', name: 'Stay in the center', icon: '🎯', phrase: 'stay in the center' },
+]
+
+export const MAX_POSITIONING = 2
+const MAX_CUSTOM_INSTRUCTION = 80
 
 const has = (list: readonly { id: string }[], id: unknown) => list.some((item) => item.id === id)
-
-export function conflictsWith(modifier: ModifierId, selected: readonly ModifierId[]): boolean {
-  return CONFLICTING_MODIFIERS.some(
-    ([a, b]) => (a === modifier && selected.includes(b)) || (b === modifier && selected.includes(a)),
-  )
-}
 
 /** Validates an untrusted strategy. `opponentIds` are the players this player may target. */
 export function isStrategy(value: unknown, opponentIds: readonly string[]): value is Strategy {
   if (typeof value !== 'object' || value === null) return false
   const s = value as Record<string, unknown>
-  if (!has(PLAYSTYLES, s.playstyle) || !has(TARGETS, s.target) || !has(WEAPONS, s.weapon)) return false
-  if (s.target === 'player') {
-    if (typeof s.targetPlayerId !== 'string' || !opponentIds.includes(s.targetPlayerId)) return false
-  } else if (s.targetPlayerId !== null) {
+  if (!has(PLAYSTYLES, s.playstyle) || !has(WEAPONS, s.preferredWeapon) || !has(LOW_HEALTH, s.lowHealth)) return false
+
+  const target = s.target as Record<string, unknown> | null
+  if (typeof target !== 'object' || target === null || !has(TARGETS, target.kind)) return false
+  if (target.kind === 'specific') {
+    if (typeof target.robotId !== 'string' || !opponentIds.includes(target.robotId)) return false
+  } else if ('robotId' in target) {
     return false
   }
-  if (!Array.isArray(s.modifiers) || s.modifiers.length > MAX_MODIFIERS) return false
-  if (!s.modifiers.every((m) => has(MODIFIERS, m))) return false
-  if (new Set(s.modifiers).size !== s.modifiers.length) return false
-  const modifiers = s.modifiers as ModifierId[]
-  return !modifiers.some((m, i) => conflictsWith(m, modifiers.slice(i + 1)))
+
+  if (!Array.isArray(s.positioning) || s.positioning.length > MAX_POSITIONING) return false
+  if (!s.positioning.every((p) => has(POSITIONING, p)) || new Set(s.positioning).size !== s.positioning.length) return false
+  return typeof s.customInstruction === 'string' && s.customInstruction.length <= MAX_CUSTOM_INSTRUCTION
+}
+
+/** A clean copy containing only known fields (safe to store and hand to the engine). */
+export function copyStrategy(s: Strategy): Strategy {
+  return {
+    playstyle: s.playstyle,
+    target: s.target.kind === 'specific' ? { kind: 'specific', robotId: s.target.robotId } : { kind: s.target.kind },
+    preferredWeapon: s.preferredWeapon,
+    lowHealth: s.lowHealth,
+    positioning: [...s.positioning],
+    customInstruction: s.customInstruction,
+  }
 }
 
 function find<T extends { id: string }>(list: readonly T[], id: string): T {
@@ -91,16 +106,22 @@ function find<T extends { id: string }>(list: readonly T[], id: string): T {
 
 /**
  * Combines the blocks into one sentence, e.g.
- * "Play aggressively, prioritize the weakest enemy, prefer laser attacks, but retreat when your health is low."
+ * "Play aggressively, prioritize the weakest enemy, prefer laser attacks, and retreat to cover when your health is low."
  */
 export function strategyToPrompt(strategy: Strategy, playerName: (id: string) => string | undefined): string {
-  const target = find(TARGETS, strategy.target).phrase.replace(
+  const target = find(TARGETS, strategy.target.kind).phrase.replace(
     '{player}',
-    (strategy.targetPlayerId && playerName(strategy.targetPlayerId)) || 'a specific enemy',
+    (strategy.target.kind === 'specific' && playerName(strategy.target.robotId)) || 'a specific enemy',
   )
-  const parts = [find(PLAYSTYLES, strategy.playstyle).phrase, target, find(WEAPONS, strategy.weapon).phrase]
-  let prompt = parts.join(', ')
-  const modifiers = strategy.modifiers.map((id) => find(MODIFIERS, id).phrase)
-  if (modifiers.length > 0) prompt += `, but ${modifiers.join(' and ')}`
-  return `${prompt}.`
+  let prompt = [
+    find(PLAYSTYLES, strategy.playstyle).phrase,
+    target,
+    find(WEAPONS, strategy.preferredWeapon).phrase,
+    `and ${find(LOW_HEALTH, strategy.lowHealth).phrase}`,
+  ].join(', ')
+  if (strategy.positioning.length > 0) {
+    prompt += `. Also ${strategy.positioning.map((id) => find(POSITIONING, id).phrase).join(' and ')}`
+  }
+  const custom = strategy.customInstruction.trim()
+  return `${prompt}.${custom ? ` ${custom}` : ''}`
 }

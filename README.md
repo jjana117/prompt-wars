@@ -37,7 +37,7 @@ A Cloudflare Quick Tunnel URL is temporary and may change each time the tunnel i
 
 Some public, school and office Wi-Fi networks stop devices from seeing each other. Use a tunnel there.
 
-Copy `.env.example` to `.env` for all options (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`, `STRATEGY_SECONDS`, `BATTLE_SECONDS`).
+Copy `.env.example` to `.env` for all options (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`, `STRATEGY_SECONDS`, `BATTLE_BEATS`, `BEAT_MS`).
 
 ## Project layout
 
@@ -51,13 +51,15 @@ shared/            Code used by both server and client
 server/
   index.ts         Express + Socket.IO entry point
   rooms.ts         RoomManager: rooms, players, ready state, starting/ending matches (pure logic, unit-tested)
-  match.ts         Match state: strategy/battle phases, HP, stored strategies, quiz rewards (pure logic, unit-tested)
+  match.ts         Match state: prompting/battle phases, strategies, quiz rewards, results (pure logic, unit-tested)
+  fight/           Battle engine (domain rules, action selection, beat simulation) and arena maps
   lobby.ts         Socket.IO handlers: host screen, players, match phase timers, reconnects
   quiz/            Brain Boost quiz timing and socket handlers
   network.ts       LAN IP detection and PUBLIC_URL handling
 src/
   lobby/           Home screen, mascot customizer, useLobby hook (all client state + actions)
-  host/            Big screen: lobby (QR code + players) and match (arena, HP, phase, quiz banner)
+  host/            Big screen: lobby (QR code + players) and match (Phaser arena, HP, phase, quiz banner, results)
+  fight/           Phaser battle canvas and arena art
   player/          Phone: lobby (customize, ready, start), prompt builder, battle HUD
   features/quiz/   Quiz overlay shown on phones
   components/      RobotAvatar, MascotModel, HealthBar, QrCode, countdown
@@ -68,9 +70,10 @@ src/
 
 1. **Host screen (laptop/TV)** creates the room. It is not a player: it shows the room code, the QR code and who has joined, and can remove players.
 2. **Phones** join with the code, pick a nickname, customize their mascot and press **I'm ready!** Once everyone (at least 2) is ready, **any player** can press **Start game**.
-3. The match alternates two phases until the host presses **End match** (everyone returns to the lobby):
-   - **Strategy phase** (45 s): each phone shows the Prompt Builder (playstyle, target, weapon, up to 2 modifiers), combined into one sentence for Junie. It ends early once everyone locks in. The host screen shows who has locked in.
-   - **Battle phase** (35 s): the host screen shows the arena and everyone's HP. Phones show your own mascot and health bar large, and the other players small. About 20 s in, a **Brain Boost** quiz pops up on all phones (the host screen shows the question too); the first correct answer gets +2 HP.
+3. The match alternates two phases until one robot is left or the beat limit is reached:
+   - **Prompting** (15 s): each phone shows the Prompt Builder (playstyle, target, weapon, low-HP behavior, up to 2 movement preferences), combined into one sentence for Junie. It ends early once everyone locks in.
+   - **Battle** (6 beats, one every 1.35 s): the battle engine (`server/fight`) plays the beats on the server, and the host screen draws them in the Phaser arena with each player's mascot. Phones show your own health large and the others small. After the first 3 beats the battle **pauses for a Brain Boost quiz** on every phone; the first correct answer heals 2 HP.
+4. When the match is over, everyone sees the winner and final HP. The host presses **Back to lobby** to play again (or **End match** at any time).
 
 Other details:
 
@@ -78,10 +81,11 @@ Other details:
 - Every tab keeps a session token, so a page reload or a dropped connection reclaims the same place (host or player). Lobby seats are held for 30 s after a disconnect; mid-match, players keep their robot until the match ends. If the host screen is gone for 60 s, the room closes.
 - Mascot looks and strategies are validated on the server. Strategies stay private: other players only see whether you have locked in.
 
-### Hooking in the game logic
+### Battle engine
 
-- `server/index.ts` → `onBattleStart(room)` is called whenever a battle phase begins. That's where the battle engine (Junie plans, movement, damage) should start. Each fighter's strategy and the generated prompt sentence are in `room.match.fighters` (see `server/match.ts`). HP lives in the same place, so damage just lowers `fighter.hp`.
-- `src/host/Arena.tsx` is a placeholder map with fixed spawn points; replace it with the real maps and robot positions.
-- Phase lengths and HP rules are in `DEFAULT_MATCH_RULES` (`server/match.ts`).
+- `server/fight/` is the battle engine: arena, robots, weapons, action selection and beat resolution. `server/fight/application/battle.ts` runs beats for any number of robots; the multiplayer match (`server/match.ts`) and the single-screen preview (`src/fight/combatPreview.ts`) both use it.
+- The arena layout and spawn points for up to 4 players are in `server/fight/maps.ts`.
+- Pacing (prompting time, beats per battle, beat speed, quiz timing, beat limit) is in `DEFAULT_MATCH_RULES` (`server/match.ts`); `STRATEGY_SECONDS`, `BATTLE_BEATS` and `BEAT_MS` in `.env` override it.
+- Junie: plans currently come from `LocalPlanner` (`server/fight/adapters`). Each fighter's strategy and generated prompt sentence are in `room.match.fighters`, ready to send to Junie instead.
 
 The arena and customization preview render the same 3D mascot from `createMascotModel(player.look)` in `shared/mascotModel.ts`. The model returns triangle positions, normals, and material colors in world units, with Y up and the face pointing toward +Z. React can render it through `MascotModel` in `src/components`. For flat UI portraits, use `robotDataUrl(player.look)` from `shared/robotSvg.ts`.

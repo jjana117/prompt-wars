@@ -3,6 +3,7 @@
 
 import type { RobotLook } from './robots.ts'
 import type { PublicQuizRoundState } from './quiz.ts'
+import type { BattleFrame } from './battle.ts'
 import type { Strategy } from './strategy.ts'
 
 export const ROOM_CODE_LENGTH = 4
@@ -25,8 +26,11 @@ export interface PublicPlayer {
   connected: boolean
 }
 
-/** Strategy phase (players prompt on their phones) alternates with the battle phase (shown on the host). */
-export type MatchPhase = 'strategy' | 'battle'
+/**
+ * Strategy phase (players prompt on their phones) alternates with the battle phase (shown on the host)
+ * until one robot is left or the beat limit is reached ('finished').
+ */
+export type MatchPhase = 'strategy' | 'battle' | 'finished'
 
 export interface PublicFighter {
   playerId: string
@@ -44,8 +48,16 @@ export interface PublicMatchState {
   /** Server clock when this snapshot was made, so clients can correct for clock differences. */
   serverTime: number
   fighters: PublicFighter[]
+  /** The battle is paused while the Brain Boost quiz runs. */
+  pausedForQuiz: boolean
   /** Most recent quiz reward, so screens can celebrate it. */
   lastReward: { roundId: string; playerId: string; hp: number } | null
+  /** Set when the match is finished. winnerId is null for a draw. */
+  result: { winnerId: string | null; reason: 'knockout' | 'beat-limit' } | null
+  /** Arena layout: '.' floor, '#' wall, '~' gap. */
+  arenaRows: readonly string[]
+  /** Latest battle beat, drawn by the host screen. */
+  frame: BattleFrame
 }
 
 export interface RoomState {

@@ -1,5 +1,6 @@
 // Socket.IO wiring: host screen creates the room, players join from phones, customize, ready up and start;
-// then the match alternates between the strategy phase (phones) and the battle phase (host screen).
+// then the match alternates between the strategy phase (phones) and the battle phase (beats played by the battle
+// engine and drawn on the host screen), pausing once per battle for the Brain Boost quiz.
 
 import type { Server, Socket } from 'socket.io'
 import type {
@@ -11,7 +12,7 @@ import type {
   ServerToClientEvents,
 } from '../shared/protocol.ts'
 import { RoomError } from './errors.ts'
-import { allStrategiesLocked, awardQuizReward, lockStrategy, startBattle, startStrategyPhase } from './match.ts'
+import { allStrategiesLocked, awardQuizReward, lockStrategy, playBeat, startBattle, startStrategyPhase } from './match.ts'
 import type { Player, Room, RoomManager, Seat } from './rooms.ts'
 
 export interface SocketData {
@@ -31,8 +32,13 @@ export interface LobbyOptions {
   hostGraceMs?: number
   /** Called once when players start a match. */
   onGameStart?: (room: RoomState) => void
-  /** Called whenever a battle phase begins (the Brain Boost quiz runs during battles). */
+  /** Called whenever a battle phase begins. */
   onBattleStart?: (room: RoomState) => void
+  /**
+   * Called when the battle pauses for the Brain Boost quiz. Call `resume` once the quiz is over.
+   * Without this option the battle doesn't pause.
+   */
+  onQuizBreak?: (roomCode: string, playerIds: string[], resume: () => void) => void
   /** Called when a battle phase ends, the match ends, or the room closes. Must be idempotent. */
   onBattleEnd?: (roomCode: string) => void
   /** Called when the room is deleted so room-scoped state can be cleaned up. */
@@ -51,7 +57,7 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
   const hostGraceMs = options.hostGraceMs ?? 60_000
   const playerTimers = new Map<string, NodeJS.Timeout>() // playerId -> seat removal
   const hostTimers = new Map<string, NodeJS.Timeout>() // roomCode -> room closing
-  const phaseTimers = new Map<string, NodeJS.Timeout>() // roomCode -> next match phase
+  const matchTimers = new Map<string, NodeJS.Timeout>() // roomCode -> next beat or phase change
 
   const clearTimer = (timers: Map<string, NodeJS.Timeout>, key: string) => {
     clearTimeout(timers.get(key))
@@ -66,39 +72,76 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
 
   // ---------- Match loop ----------
 
-  const schedulePhaseEnd = (room: Room) => {
-    clearTimer(phaseTimers, room.code)
-    if (!room.match) return
-    const delay = Math.max(0, room.match.phaseEndsAt - rooms.now())
-    phaseTimers.set(
+  const rules = rooms.matchRules
+
+  /** Runs `fn` after `delay` unless the room closed or the match ended. Replaces the room's pending match timer. */
+  const scheduleMatch = (room: Room, delay: number, fn: () => void) => {
+    clearTimer(matchTimers, room.code)
+    const match = room.match
+    matchTimers.set(
       room.code,
       later(() => {
-        phaseTimers.delete(room.code)
-        if (!isLive(room) || !room.match) return
-        if (room.match.phase === 'strategy') beginBattle(room)
-        else beginStrategyPhase(room)
-      }, delay),
+        matchTimers.delete(room.code)
+        if (isLive(room) && room.match && room.match === match) fn()
+      }, Math.max(0, delay)),
     )
   }
 
+  /** Strategy phase: players prompt on their phones; the battle starts when time is up (or everyone locked in). */
+  const scheduleStrategyEnd = (room: Room) => {
+    if (room.match) scheduleMatch(room, room.match.phaseEndsAt - rooms.now(), () => beginBattle(room))
+  }
+
   const beginBattle = (room: Room) => {
-    if (!room.match) return
-    startBattle(room.match, rooms.now(), rooms.matchRules, playerName(room))
-    schedulePhaseEnd(room)
+    if (!room.match || room.match.phase !== 'strategy') return
+    startBattle(room.match, rooms.now(), rules, playerName(room))
     broadcast(room)
     options.onBattleStart?.(rooms.toPublic(room))
+    scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
+  }
+
+  const playNextBeat = (room: Room) => {
+    const match = room.match
+    if (!match || match.phase !== 'battle') return
+    const outcome = playBeat(match, rules)
+
+    if (outcome === 'finished') {
+      clearTimer(matchTimers, room.code)
+      options.onBattleEnd?.(room.code)
+      broadcast(room)
+      return
+    }
+
+    if (outcome === 'quiz' && options.onQuizBreak) {
+      match.pausedForQuiz = true
+      broadcast(room)
+      clearTimer(matchTimers, room.code)
+      options.onQuizBreak(room.code, [...match.fighters.keys()], () => {
+        if (!isLive(room) || room.match !== match || match.phase !== 'battle' || !match.pausedForQuiz) return
+        match.pausedForQuiz = false
+        match.phaseEndsAt = rooms.now() + Math.max(1, rules.beatsPerBattle - match.beatsThisBattle) * rules.beatMs
+        broadcast(room)
+        scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
+      })
+      return
+    }
+
+    broadcast(room)
+    // Let the last beat play out on the host screen before switching back to prompting.
+    if (outcome === 'battle-over') scheduleMatch(room, rules.beatMs, () => beginStrategyPhase(room))
+    else scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
   }
 
   const beginStrategyPhase = (room: Room) => {
-    if (!room.match) return
+    if (!room.match || room.match.phase !== 'battle') return
     options.onBattleEnd?.(room.code)
-    startStrategyPhase(room.match, rooms.now(), rooms.matchRules)
-    schedulePhaseEnd(room)
+    startStrategyPhase(room.match, rooms.now(), rules)
     broadcast(room)
+    scheduleStrategyEnd(room)
   }
 
   const stopMatch = (room: Room) => {
-    clearTimer(phaseTimers, room.code)
+    clearTimer(matchTimers, room.code)
     options.onBattleEnd?.(room.code)
   }
 
@@ -308,7 +351,7 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
       handle(ack, () => {
         const { room, player } = requireSeat()
         rooms.startGame(room, player.id)
-        schedulePhaseEnd(room)
+        scheduleStrategyEnd(room)
         const state = rooms.toPublic(room)
         io.to(channel(room.code)).emit('game:started', state)
         broadcast(room)
