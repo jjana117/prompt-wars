@@ -28,7 +28,12 @@ Open http://localhost:5173, create a game and scan the QR code with a phone.
 The server is the meeting point: every phone connects to it, and it relays messages between players. Players need to be able to reach that server:
 
 - **Same Wi-Fi:** works out of the box. Open the game via `localhost` on the host computer. The QR code automatically uses the computer's local-network IP. If it picks the wrong network adapter, set `LAN_HOST`.
-- **Different networks:** expose the dev server with a tunnel (e.g. `ngrok http 5173` or `cloudflared tunnel --url http://localhost:5173`) or deploy it. Then put that address in `.env` as `PUBLIC_URL` so the QR code points there.
+- **Different networks:** expose the dev server with a tunnel or deploy it. For a temporary Cloudflare tunnel, install `cloudflared` on the host computer, then:
+  1. Start `cloudflared tunnel --url http://localhost:5173` in a terminal and copy the HTTPS URL it prints.
+  2. Copy `.env.example` to `.env` and set `PUBLIC_URL` to that URL, for example `PUBLIC_URL=https://example.trycloudflare.com`.
+  3. Start `npm run dev`. Keep both the app and tunnel running, and share the room invite link with players.
+
+A Cloudflare Quick Tunnel URL is temporary and may change each time the tunnel is started. Update `PUBLIC_URL` to the new URL before starting the app again; restarting the app clears in-memory rooms. For a stable URL, use a named tunnel or deploy the app instead. The tunnel tool is installed separately from the project dependencies; see [Cloudflare's installation guide](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
 
 Some public, school and office Wi-Fi networks stop devices from seeing each other. Use a tunnel there.
 

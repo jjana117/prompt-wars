@@ -1,6 +1,6 @@
 export const QUIZ_TIMING = {
   intervalMs: 20_000,
-  answerWindowMs: 5_000,
+  answerWindowMs: 7_000,
   resultDisplayMs: 3_000,
 } as const
 

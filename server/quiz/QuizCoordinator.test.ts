@@ -94,7 +94,7 @@ test('finishes a round at timeout and stops all future rounds when its room clos
   const coordinator = createCoordinator(clock, states)
   coordinator.startRoom('ABCD', ['player-a', 'player-b'])
 
-  clock.advance(25_000)
+  clock.advance(27_000)
   const result = coordinator.getState('ABCD')
   assert.equal(result?.status, 'completed')
   if (!result || result.status !== 'completed') assert.fail('Expected timeout result.')

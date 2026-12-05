@@ -167,7 +167,7 @@ There should be no complex inventory, economy, energy management, or character-s
 
 Approximately every 20 seconds of combat, the battle pauses and all players receive the same short quiz question about JetBrains.
 
-Players have 5 seconds to answer.
+Players have 7 seconds to answer.
 
 Questions may include:
 
@@ -189,7 +189,7 @@ Potential rewards include:
 
 For the initial version, a simple health reward is sufficient. Additional rewards can be introduced later.
 
-Quiz questions should be short enough to read and answer within five seconds.
+Quiz questions should be short enough to read and answer within seven seconds.
 
 The quiz also provides an opportunity to hide some of the AI processing latency.
 

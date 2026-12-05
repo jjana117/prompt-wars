@@ -31,7 +31,7 @@ function createRound(playerIds = ['player-a', 'player-b']) {
 
 test('uses the specified cadence and answer-window defaults', () => {
   assert.equal(QUIZ_TIMING.intervalMs, 20_000)
-  assert.equal(QUIZ_TIMING.answerWindowMs, 5_000)
+  assert.equal(QUIZ_TIMING.answerWindowMs, 7_000)
   assert.equal(isQuizDue(20_999, 1_000), false)
   assert.equal(isQuizDue(21_000, 1_000), true)
   assert.equal(isQuizDue(3_000, 1_000, 2_000), true)
