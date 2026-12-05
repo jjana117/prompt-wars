@@ -108,8 +108,12 @@ test('preserves the first correct player and does not expose the answer publicly
 })
 
 test('contains a larger question bank with unique IDs and valid answer keys', () => {
-  assert.ok(QUIZ_QUESTIONS.length >= 20)
+  assert.ok(QUIZ_QUESTIONS.length >= 30)
   assert.equal(new Set(QUIZ_QUESTIONS.map((quizQuestion) => quizQuestion.id)).size, QUIZ_QUESTIONS.length)
+  assert.ok(QUIZ_QUESTIONS.every((quizQuestion) =>
+    quizQuestion.choices.length === 4
+      && new Set(quizQuestion.choices.map((choice) => choice.id)).size === 4,
+  ))
   assert.ok(QUIZ_QUESTIONS.every((quizQuestion) =>
     quizQuestion.choices.some((choice) => choice.id === quizQuestion.correctChoiceId),
   ))
