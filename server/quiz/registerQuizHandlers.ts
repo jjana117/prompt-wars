@@ -15,18 +15,25 @@ const answerErrors: Record<string, string> = {
 export function registerQuizHandlers(io: GameServer, rooms: RoomManager, coordinator: QuizCoordinator): void {
   io.on('connection', (socket) => {
     const activeRoom = () => {
-      const { roomCode, playerId } = socket.data as SocketData
-      if (!roomCode || !playerId) return null
+      const { roomCode, playerId, role } = socket.data as SocketData
+      if (role !== 'player' || !roomCode || !playerId) return null
       const room = rooms.getRoom(roomCode)
       const player = room?.players.get(playerId)
       if (!room || !player || player.socketId !== socket.id) return null
       return { room, player }
     }
 
+    /** The room this socket is the host screen of, if any. */
+    const hostedRoom = () => {
+      const { roomCode, role } = socket.data as SocketData
+      const room = role === 'host' && roomCode ? rooms.getRoom(roomCode) : undefined
+      return room && room.hostSocketId === socket.id ? room : null
+    }
+
     socket.on('quiz:sync', (ack) => {
-      const seat = activeRoom()
-      const result: Result<PublicQuizRoundState | null> = seat
-        ? { ok: true, data: coordinator.getState(seat.room.code) }
+      const roomCode = activeRoom()?.room.code ?? hostedRoom()?.code
+      const result: Result<PublicQuizRoundState | null> = roomCode
+        ? { ok: true, data: coordinator.getState(roomCode) }
         : { ok: false, error: "You're not in a room." }
       ack(result)
     })

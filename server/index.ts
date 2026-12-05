@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { Server } from 'socket.io'
 import type { ServerConfig } from '../shared/protocol.ts'
-import { registerLobby, type GameServer } from './lobby.ts'
+import { channel, registerLobby, type GameServer } from './lobby.ts'
 import { getLanAddress, getPublicUrl } from './network.ts'
 import { QuizCoordinator } from './quiz/QuizCoordinator.ts'
 import { registerQuizHandlers } from './quiz/registerQuizHandlers.ts'
@@ -19,6 +19,10 @@ const rooms = new RoomManager({
   maxRooms: envInt('MAX_ROOMS'),
   minPlayers: envInt('MIN_PLAYERS'),
   maxPlayers: envInt('MAX_PLAYERS'),
+  matchRules: {
+    ...(envInt('STRATEGY_SECONDS') && { strategyMs: envInt('STRATEGY_SECONDS')! * 1000 }),
+    ...(envInt('BATTLE_SECONDS') && { battleMs: envInt('BATTLE_SECONDS')! * 1000 }),
+  },
 })
 
 const app = express()
@@ -49,17 +53,25 @@ if (SERVE_CLIENT) {
 const httpServer = createServer(app)
 const io: GameServer = new Server(httpServer)
 const quizzes = new QuizCoordinator({
-  publish: (roomCode, state) => io.to(`room:${roomCode}`).emit('quiz:state', state),
+  publish: (roomCode, state) => {
+    io.to(channel(roomCode)).emit('quiz:state', state)
+    // Brain Boost reward: the first correct player gets bonus HP.
+    if (state?.status === 'completed' && state.result.firstCorrectPlayerId) {
+      lobby.awardQuizReward(roomCode, state.roundId, state.result.firstCorrectPlayerId)
+    }
+  },
 })
 
 registerQuizHandlers(io, rooms, quizzes)
-registerLobby(io, rooms, {
+const lobby = registerLobby(io, rooms, {
   onGameStart: (room) => {
-    quizzes.startRoom(room.code, room.players.map((player) => player.id))
-    // TODO(game-logic): hand the room over to the match/battle engine here.
     console.log(`[lobby] Room ${room.code} started a match with ${room.players.length} players`)
   },
-  onRoomEmpty: (roomCode) => quizzes.stopRoom(roomCode),
+  // Quizzes pop up only during battles, never while players are building their strategy.
+  // TODO(game-logic): start the battle engine here (strategies + prompts are in room.match.fighters).
+  onBattleStart: (room) => quizzes.startRoom(room.code, room.players.map((player) => player.id)),
+  onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),
+  onRoomClosed: (roomCode) => quizzes.stopRoom(roomCode),
 })
 
 httpServer.listen(PORT, () => {

@@ -3,6 +3,7 @@
 
 import type { RobotLook } from './robots.ts'
 import type { PublicQuizRoundState } from './quiz.ts'
+import type { Strategy } from './strategy.ts'
 
 export const ROOM_CODE_LENGTH = 4
 // No 0/O, 1/I to avoid confusion when reading the code aloud.
@@ -13,6 +14,9 @@ export const DEFAULT_MAX_PLAYERS = 4
 
 export type RoomPhase = 'lobby' | 'in-game'
 
+/** Who a connection is: the shared big screen (laptop) or a player's phone. */
+export type Role = 'host' | 'player'
+
 export interface PublicPlayer {
   id: string
   nickname: string
@@ -21,21 +25,44 @@ export interface PublicPlayer {
   connected: boolean
 }
 
+/** Strategy phase (players prompt on their phones) alternates with the battle phase (shown on the host). */
+export type MatchPhase = 'strategy' | 'battle'
+
+export interface PublicFighter {
+  playerId: string
+  hp: number
+  maxHp: number
+  /** Has locked in a strategy for the current round. The strategy itself stays private. */
+  strategyLocked: boolean
+}
+
+export interface PublicMatchState {
+  round: number
+  phase: MatchPhase
+  /** Server timestamp when the current phase ends. */
+  phaseEndsAt: number
+  /** Server clock when this snapshot was made, so clients can correct for clock differences. */
+  serverTime: number
+  fighters: PublicFighter[]
+  /** Most recent quiz reward, so screens can celebrate it. */
+  lastReward: { roundId: string; playerId: string; hp: number } | null
+}
+
 export interface RoomState {
   code: string
   phase: RoomPhase
-  hostId: string
+  /** Whether the host screen is currently connected. */
+  hostConnected: boolean
   players: PublicPlayer[]
   minPlayers: number
   maxPlayers: number
+  match: PublicMatchState | null
 }
 
-/** Stored by the client so it can reclaim its seat after a reload or dropped connection. */
-export interface SessionInfo {
-  roomCode: string
-  playerId: string
-  token: string
-}
+/** Stored by the client so it can reclaim its place after a reload or dropped connection. */
+export type SessionInfo =
+  | { role: 'host'; roomCode: string; token: string }
+  | { role: 'player'; roomCode: string; playerId: string; token: string }
 
 export interface JoinedPayload {
   session: SessionInfo
@@ -46,22 +73,27 @@ export type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 export type Ack<T> = (result: Result<T>) => void
 
 export interface ClientToServerEvents {
-  'room:create': (payload: { nickname: string; look: RobotLook }, ack: Ack<JoinedPayload>) => void
-  'room:join': (payload: { roomCode: string; nickname: string; look: RobotLook }, ack: Ack<JoinedPayload>) => void
-  'room:rejoin': (payload: SessionInfo, ack: Ack<JoinedPayload>) => void
-  'room:leave': () => void
+  // Host screen
+  'host:create': (ack: Ack<JoinedPayload>) => void
+  'host:end-match': (ack: Ack<null>) => void
   'room:kick': (playerId: string) => void
+  // Players
+  'room:join': (payload: { roomCode: string; nickname: string; look: RobotLook }, ack: Ack<JoinedPayload>) => void
   'player:update': (payload: { nickname?: string; look?: RobotLook }, ack: Ack<null>) => void
   'player:ready': (ready: boolean) => void
   'game:start': (ack: Ack<null>) => void
-  'quiz:sync': (ack: Ack<PublicQuizRoundState | null>) => void
+  'strategy:submit': (strategy: Strategy, ack: Ack<null>) => void
   'quiz:answer': (payload: { roundId: string; choiceId: string }, ack: Ack<null>) => void
+  // Both
+  'room:rejoin': (payload: SessionInfo, ack: Ack<JoinedPayload>) => void
+  'room:leave': () => void
+  'quiz:sync': (ack: Ack<PublicQuizRoundState | null>) => void
 }
 
 export interface ServerToClientEvents {
   /** Full room snapshot, sent to everyone in the room after every change. */
   'room:state': (room: RoomState) => void
-  /** This client no longer has a seat (kicked, or the same player opened another tab). */
+  /** This client no longer has a place in the room (kicked, room closed, or opened in another tab). */
   'session:ended': (reason: string) => void
   'game:started': (room: RoomState) => void
   /** Current room-wide quiz state; null means the match is not paused for a quiz. */

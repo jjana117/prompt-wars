@@ -1,28 +1,36 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { JoinedPayload, PublicPlayer, Result, RoomState } from '../../shared/protocol.ts'
+import type { JoinedPayload, PublicPlayer, Result, Role, RoomState } from '../../shared/protocol.ts'
 import type { PublicQuizRoundState } from '../../shared/quiz.ts'
 import type { RobotLook } from '../../shared/robots.ts'
+import type { Strategy } from '../../shared/strategy.ts'
 import { NetworkError, request, socket } from '../net/socket.ts'
-import { clearSession, loadSession, saveProfile, saveSession } from '../net/storage.ts'
+import { clearSession, loadSession, saveProfile, saveSession, saveStrategy } from '../net/storage.ts'
 
 export interface Lobby {
   /** Socket currently connected to the server. */
   connected: boolean
-  /** Trying to reclaim a saved seat after a page reload. */
+  /** Trying to reclaim a saved place after a page reload. */
   restoring: boolean
+  /** 'host' = the big screen, 'player' = a phone. Null when not in a room. */
+  role: Role | null
   room: RoomState | null
   quiz: PublicQuizRoundState | null
+  /** Set for players only. */
   me: PublicPlayer | null
+  /** Server clock minus local clock, for countdowns that match the server. */
+  clockOffset: number
   busy: boolean
   error: string | null
   clearError: () => void
-  createRoom: (nickname: string, look: RobotLook) => Promise<boolean>
+  hostGame: () => Promise<boolean>
   joinRoom: (roomCode: string, nickname: string, look: RobotLook) => Promise<boolean>
   leaveRoom: () => void
   updateLook: (look: RobotLook) => void
   setReady: (ready: boolean) => void
   startGame: () => Promise<void>
+  submitStrategy: (strategy: Strategy) => Promise<boolean>
   submitQuizAnswer: (roundId: string, choiceId: string) => Promise<boolean>
+  endMatch: () => Promise<void>
   kick: (playerId: string) => void
 }
 
@@ -31,30 +39,45 @@ const errorMessage = (err: unknown) => (err instanceof NetworkError ? err.messag
 export function useLobby(): Lobby {
   const [connected, setConnected] = useState(socket.connected)
   const [restoring, setRestoring] = useState(() => loadSession() !== null)
-  const [room, setRoom] = useState<RoomState | null>(null)
+  const [role, setRole] = useState<Role | null>(null)
+  const [room, setRoomState] = useState<RoomState | null>(null)
   const [quiz, setQuiz] = useState<PublicQuizRoundState | null>(null)
   const [playerId, setPlayerId] = useState<string | null>(null)
+  const [clockOffset, setClockOffset] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const resetSeat = useCallback((reason: string | null) => {
-    clearSession()
-    setRoom(null)
-    setQuiz(null)
-    setPlayerId(null)
-    setRestoring(false)
-    if (reason) setError(reason)
+  const setRoom = useCallback((state: RoomState | null) => {
+    setRoomState(state)
+    if (state?.match) setClockOffset(state.match.serverTime - Date.now())
   }, [])
 
-  const enterRoom = useCallback((data: JoinedPayload) => {
-    saveSession(data.session)
-    setPlayerId(data.session.playerId)
-    setRoom(data.room)
-    setQuiz(null)
-  }, [])
+  const resetSeat = useCallback(
+    (reason: string | null) => {
+      clearSession()
+      setRole(null)
+      setRoom(null)
+      setQuiz(null)
+      setPlayerId(null)
+      setRestoring(false)
+      if (reason) setError(reason)
+    },
+    [setRoom],
+  )
+
+  const enterRoom = useCallback(
+    (data: JoinedPayload) => {
+      saveSession(data.session)
+      setRole(data.session.role)
+      setPlayerId(data.session.role === 'player' ? data.session.playerId : null)
+      setRoom(data.room)
+      setQuiz(null)
+    },
+    [setRoom],
+  )
 
   useEffect(() => {
-    // Reclaim the saved seat on first load and after every reconnect.
+    // Reclaim the saved place on first load and after every reconnect.
     const rejoin = async () => {
       const session = loadSession()
       if (!session) {
@@ -67,8 +90,9 @@ export function useLobby(): Lobby {
           enterRoom(result.data)
           const currentQuiz = await request((s) => s.emitWithAck('quiz:sync'))
           if (currentQuiz.ok) setQuiz(currentQuiz.data)
+        } else {
+          resetSeat(result.error)
         }
-        else resetSeat(result.error)
         setRestoring(false)
       } catch {
         // Server unreachable: keep the session; the next 'connect' event retries.
@@ -100,40 +124,41 @@ export function useLobby(): Lobby {
       socket.off('quiz:state', onQuizState)
       socket.off('session:ended', onEnded)
     }
-  }, [enterRoom, resetSeat])
+  }, [enterRoom, resetSeat, setRoom])
 
-  const enter = useCallback(
-    async (send: () => Promise<Result<JoinedPayload>>, nickname: string): Promise<boolean> => {
-      setBusy(true)
-      setError(null)
-      try {
-        const result = await send()
-        if (!result.ok) {
-          setError(result.error)
-          return false
-        }
-        saveProfile({ nickname })
-        enterRoom(result.data)
-        return true
-      } catch (err) {
-        setError(errorMessage(err))
-        return false
-      } finally {
-        setBusy(false)
-      }
-    },
-    [enterRoom],
-  )
+  /** Sends a request, showing any error as a toast. Returns null if the server couldn't be reached. */
+  const call = useCallback(async <T,>(send: () => Promise<Result<T>>, showBusy = false): Promise<Result<T> | null> => {
+    if (showBusy) setBusy(true)
+    try {
+      const result = await send()
+      if (!result.ok) setError(result.error)
+      return result
+    } catch (err) {
+      setError(errorMessage(err))
+      return null
+    } finally {
+      if (showBusy) setBusy(false)
+    }
+  }, [])
 
-  const createRoom = useCallback(
-    (nickname: string, look: RobotLook) => enter(() => request((s) => s.emitWithAck('room:create', { nickname, look })), nickname),
-    [enter],
-  )
+  const hostGame = useCallback(async () => {
+    setError(null)
+    const result = await call(() => request((s) => s.emitWithAck('host:create')), true)
+    if (!result?.ok) return false
+    enterRoom(result.data)
+    return true
+  }, [call, enterRoom])
 
   const joinRoom = useCallback(
-    (roomCode: string, nickname: string, look: RobotLook) =>
-      enter(() => request((s) => s.emitWithAck('room:join', { roomCode, nickname, look })), nickname),
-    [enter],
+    async (roomCode: string, nickname: string, look: RobotLook) => {
+      setError(null)
+      const result = await call(() => request((s) => s.emitWithAck('room:join', { roomCode, nickname, look })), true)
+      if (!result?.ok) return false
+      saveProfile({ nickname })
+      enterRoom(result.data)
+      return true
+    },
+    [call, enterRoom],
   )
 
   const leaveRoom = useCallback(() => {
@@ -144,7 +169,7 @@ export function useLobby(): Lobby {
   /** Applies a change to my player immediately, before the server confirms it. */
   const patchMe = useCallback(
     (patch: Partial<PublicPlayer>) =>
-      setRoom((r) => r && { ...r, players: r.players.map((p) => (p.id === playerId ? { ...p, ...patch } : p)) }),
+      setRoomState((r) => r && { ...r, players: r.players.map((p) => (p.id === playerId ? { ...p, ...patch } : p)) }),
     [playerId],
   )
 
@@ -152,13 +177,9 @@ export function useLobby(): Lobby {
     (look: RobotLook) => {
       patchMe({ look })
       saveProfile({ look })
-      request((s) => s.emitWithAck('player:update', { look }))
-        .then((result) => {
-          if (!result.ok) setError(result.error)
-        })
-        .catch((err) => setError(errorMessage(err)))
+      void call(() => request((s) => s.emitWithAck('player:update', { look })))
     },
-    [patchMe],
+    [call, patchMe],
   )
 
   const setReady = useCallback(
@@ -170,53 +191,56 @@ export function useLobby(): Lobby {
   )
 
   const startGame = useCallback(async () => {
-    setBusy(true)
-    try {
-      const result = await request((s) => s.emitWithAck('game:start'))
-      if (!result.ok) setError(result.error)
-    } catch (err) {
-      setError(errorMessage(err))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
+    await call(() => request((s) => s.emitWithAck('game:start')), true)
+  }, [call])
 
-  const submitQuizAnswer = useCallback(async (roundId: string, choiceId: string) => {
-    try {
-      const result = await request((s) => s.emitWithAck('quiz:answer', { roundId, choiceId }))
-      if (!result.ok) {
-        setError(result.error)
-        return false
-      }
-      return true
-    } catch (err) {
-      setError(errorMessage(err))
-      return false
-    }
-  }, [])
+  const submitStrategy = useCallback(
+    async (strategy: Strategy) => {
+      saveStrategy(strategy)
+      const result = await call(() => request((s) => s.emitWithAck('strategy:submit', strategy)), true)
+      return result?.ok ?? false
+    },
+    [call],
+  )
+
+  const submitQuizAnswer = useCallback(
+    async (roundId: string, choiceId: string) => {
+      const result = await call(() => request((s) => s.emitWithAck('quiz:answer', { roundId, choiceId })))
+      return result?.ok ?? false
+    },
+    [call],
+  )
+
+  const endMatch = useCallback(async () => {
+    await call(() => request((s) => s.emitWithAck('host:end-match')), true)
+  }, [call])
 
   const kick = useCallback((id: string) => socket.emit('room:kick', id), [])
 
   const clearError = useCallback(() => setError(null), [])
 
-  const me = room?.players.find((p) => p.id === playerId) ?? null
+  const me = (role === 'player' && room?.players.find((p) => p.id === playerId)) || null
 
   return {
     connected,
     restoring,
+    role,
     room,
     quiz,
     me,
+    clockOffset,
     busy,
     error,
     clearError,
-    createRoom,
+    hostGame,
     joinRoom,
     leaveRoom,
     updateLook,
     setReady,
     startGame,
+    submitStrategy,
     submitQuizAnswer,
+    endMatch,
     kick,
   }
 }

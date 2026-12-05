@@ -1,5 +1,6 @@
 import { LOOK_OPTIONS, getPalette, randomLook, type PaletteId, type RobotLook } from '../../shared/robots.ts'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
+import { MascotModel } from '../components/MascotModel.tsx'
 
 const SECTIONS: { key: keyof RobotLook; label: string }[] = [
   { key: 'palette', label: 'Colors' },
@@ -17,7 +18,7 @@ export function RobotCustomizer({ look, onChange, disabled = false }: Props) {
   return (
     <div className="customizer">
       <div className="customizer-preview">
-        <RobotAvatar look={look} size={150} alt="Your mascot" className="bob" />
+        <MascotModel look={look} size={150} alt="Your mascot" className="bob" />
         <button type="button" className="btn btn-ghost btn-small" disabled={disabled} onClick={() => onChange(randomLook())}>
           Randomize
         </button>

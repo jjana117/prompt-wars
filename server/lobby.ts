@@ -1,11 +1,23 @@
-// Socket.IO wiring for the lobby: create/join/rejoin rooms, ready-up, customize robots, start the match.
+// Socket.IO wiring: host screen creates the room, players join from phones, customize, ready up and start;
+// then the match alternates between the strategy phase (phones) and the battle phase (host screen).
 
 import type { Server, Socket } from 'socket.io'
-import type { ClientToServerEvents, JoinedPayload, Result, RoomState, ServerToClientEvents } from '../shared/protocol.ts'
-import { RoomError, type Player, type Room, type RoomManager, type Seat } from './rooms.ts'
+import type {
+  ClientToServerEvents,
+  JoinedPayload,
+  Result,
+  Role,
+  RoomState,
+  ServerToClientEvents,
+} from '../shared/protocol.ts'
+import { RoomError } from './errors.ts'
+import { allStrategiesLocked, awardQuizReward, lockStrategy, startBattle, startStrategyPhase } from './match.ts'
+import type { Player, Room, RoomManager, Seat } from './rooms.ts'
 
 export interface SocketData {
   roomCode?: string
+  role?: Role
+  /** Set for players only. */
   playerId?: string
 }
 
@@ -15,71 +27,189 @@ type GameSocket = Socket<ClientToServerEvents, ServerToClientEvents, Record<stri
 export interface LobbyOptions {
   /** How long a disconnected player keeps their lobby seat. */
   lobbyGraceMs?: number
-  /** How long a room survives mid-game with nobody connected. */
-  gameGraceMs?: number
-  /** Hook for the game logic: called once when the host starts a match. */
+  /** How long a room stays open after the host screen disconnects. */
+  hostGraceMs?: number
+  /** Called once when players start a match. */
   onGameStart?: (room: RoomState) => void
-  /** Called when the room is deleted so room-scoped match state can be cleaned up. */
-  onRoomEmpty?: (roomCode: string) => void
+  /** Called whenever a battle phase begins (the Brain Boost quiz runs during battles). */
+  onBattleStart?: (room: RoomState) => void
+  /** Called when a battle phase ends, the match ends, or the room closes. Must be idempotent. */
+  onBattleEnd?: (roomCode: string) => void
+  /** Called when the room is deleted so room-scoped state can be cleaned up. */
+  onRoomClosed?: (roomCode: string) => void
 }
 
-const channel = (code: string) => `room:${code}`
+export interface LobbyController {
+  /** Applies the Brain Boost reward (bonus HP) to the first correct player. */
+  awardQuizReward: (roomCode: string, quizRoundId: string, playerId: string) => void
+}
 
-export function registerLobby(io: GameServer, rooms: RoomManager, options: LobbyOptions = {}): void {
+export const channel = (code: string) => `room:${code}`
+
+export function registerLobby(io: GameServer, rooms: RoomManager, options: LobbyOptions = {}): LobbyController {
   const lobbyGraceMs = options.lobbyGraceMs ?? 30_000
-  const gameGraceMs = options.gameGraceMs ?? 120_000
-  const removalTimers = new Map<string, NodeJS.Timeout>()
+  const hostGraceMs = options.hostGraceMs ?? 60_000
+  const playerTimers = new Map<string, NodeJS.Timeout>() // playerId -> seat removal
+  const hostTimers = new Map<string, NodeJS.Timeout>() // roomCode -> room closing
+  const phaseTimers = new Map<string, NodeJS.Timeout>() // roomCode -> next match phase
 
+  const clearTimer = (timers: Map<string, NodeJS.Timeout>, key: string) => {
+    clearTimeout(timers.get(key))
+    timers.delete(key)
+  }
+  /** Timers don't keep the process alive on their own (the HTTP server does). */
+  const later = (fn: () => void, ms: number) => setTimeout(fn, ms).unref()
+  const isLive = (room: Room) => rooms.getRoom(room.code) === room
   const broadcast = (room: Room) => io.to(channel(room.code)).emit('room:state', rooms.toPublic(room))
+  const playerName = (room: Room) => (id: string) => rooms.nicknameOf(room, id)
+  const socketById = (id: string | null) => (id ? io.sockets.sockets.get(id) : undefined)
 
-  const cancelRemoval = (playerId: string) => {
-    clearTimeout(removalTimers.get(playerId))
-    removalTimers.delete(playerId)
+  // ---------- Match loop ----------
+
+  const schedulePhaseEnd = (room: Room) => {
+    clearTimer(phaseTimers, room.code)
+    if (!room.match) return
+    const delay = Math.max(0, room.match.phaseEndsAt - rooms.now())
+    phaseTimers.set(
+      room.code,
+      later(() => {
+        phaseTimers.delete(room.code)
+        if (!isLive(room) || !room.match) return
+        if (room.match.phase === 'strategy') beginBattle(room)
+        else beginStrategyPhase(room)
+      }, delay),
+    )
   }
 
-  /** The seat this socket currently occupies, if any. */
+  const beginBattle = (room: Room) => {
+    if (!room.match) return
+    startBattle(room.match, rooms.now(), rooms.matchRules, playerName(room))
+    schedulePhaseEnd(room)
+    broadcast(room)
+    options.onBattleStart?.(rooms.toPublic(room))
+  }
+
+  const beginStrategyPhase = (room: Room) => {
+    if (!room.match) return
+    options.onBattleEnd?.(room.code)
+    startStrategyPhase(room.match, rooms.now(), rooms.matchRules)
+    schedulePhaseEnd(room)
+    broadcast(room)
+  }
+
+  const stopMatch = (room: Room) => {
+    clearTimer(phaseTimers, room.code)
+    options.onBattleEnd?.(room.code)
+  }
+
+  /** Ends the match early if nobody is left to fight; starts the battle if everyone left has locked in. */
+  const afterFighterLeft = (room: Room) => {
+    if (room.phase !== 'in-game' || !room.match) return
+    if (room.players.size === 0) {
+      stopMatch(room)
+      rooms.endMatch(room)
+    } else if (room.match.phase === 'strategy' && allStrategiesLocked(room.match)) {
+      beginBattle(room)
+    }
+  }
+
+  // ---------- Connection bookkeeping ----------
+
   const seatOf = (socket: GameSocket): Seat | null => {
-    const { roomCode, playerId } = socket.data
-    if (!roomCode || !playerId) return null
+    const { roomCode, playerId, role } = socket.data
+    if (role !== 'player' || !roomCode || !playerId) return null
     const room = rooms.getRoom(roomCode)
     const player = room?.players.get(playerId)
     if (!room || !player || player.socketId !== socket.id) return null
     return { room, player }
   }
 
-  const attach = (socket: GameSocket, room: Room, player: Player) => {
-    cancelRemoval(player.id)
-    player.socketId = socket.id
-    player.connected = true
-    socket.data.roomCode = room.code
-    socket.data.playerId = player.id
-    void socket.join(channel(room.code))
+  const hostRoomOf = (socket: GameSocket): Room | null => {
+    const { roomCode, role } = socket.data
+    if (role !== 'host' || !roomCode) return null
+    const room = rooms.getRoom(roomCode)
+    return room && room.hostSocketId === socket.id ? room : null
   }
 
   const detach = (socket: GameSocket) => {
     if (socket.data.roomCode) void socket.leave(channel(socket.data.roomCode))
-    socket.data.roomCode = undefined
-    socket.data.playerId = undefined
+    socket.data = {}
   }
 
+  const attachPlayer = (socket: GameSocket, room: Room, player: Player) => {
+    clearTimer(playerTimers, player.id)
+    player.socketId = socket.id
+    player.connected = true
+    socket.data = { roomCode: room.code, role: 'player', playerId: player.id }
+    void socket.join(channel(room.code))
+  }
+
+  const attachHost = (socket: GameSocket, room: Room) => {
+    clearTimer(hostTimers, room.code)
+    room.hostSocketId = socket.id
+    room.hostConnected = true
+    socket.data = { roomCode: room.code, role: 'host' }
+    void socket.join(channel(room.code))
+  }
+
+  /** Kicks out a previous connection that held the same seat (another tab/device). */
+  const replacePrevious = (previousId: string | null, socket: GameSocket) => {
+    const previous = previousId !== socket.id ? socketById(previousId) : undefined
+    if (!previous) return
+    detach(previous)
+    previous.emit('session:ended', 'This game was opened in another tab or device.')
+  }
+
+  const closeRoom = (room: Room, reason: string) => {
+    stopMatch(room)
+    clearTimer(hostTimers, room.code)
+    for (const player of room.players.values()) {
+      clearTimer(playerTimers, player.id)
+      const playerSocket = socketById(player.socketId)
+      if (playerSocket) {
+        detach(playerSocket)
+        playerSocket.emit('session:ended', reason)
+      }
+    }
+    const hostSocket = socketById(room.hostSocketId)
+    if (hostSocket) detach(hostSocket)
+    rooms.closeRoom(room)
+    options.onRoomClosed?.(room.code)
+  }
+
+  const removePlayer = (room: Room, playerId: string) => {
+    clearTimer(playerTimers, playerId)
+    rooms.removePlayer(room, playerId)
+    afterFighterLeft(room)
+    broadcast(room)
+  }
+
+  const scheduleSeatRemoval = (room: Room, player: Player) => {
+    clearTimer(playerTimers, player.id)
+    playerTimers.set(
+      player.id,
+      later(() => {
+        playerTimers.delete(player.id)
+        if (isLive(room) && room.phase === 'lobby' && !player.connected && room.players.get(player.id) === player) {
+          removePlayer(room, player.id)
+        }
+      }, lobbyGraceMs),
+    )
+  }
+
+  /** Leaves whatever room this socket is in. A host leaving closes the room. */
   const leave = (socket: GameSocket) => {
+    const hostRoom = hostRoomOf(socket)
     const seat = seatOf(socket)
     detach(socket)
-    if (!seat) return
-    cancelRemoval(seat.player.id)
-    const room = rooms.removePlayer(seat.room, seat.player.id)
-    if (room) broadcast(room)
-    else options.onRoomEmpty?.(seat.room.code)
+    if (hostRoom) closeRoom(hostRoom, 'The host closed the room.')
+    else if (seat) removePlayer(seat.room, seat.player.id)
   }
 
-  const joined = (socket: GameSocket, { room, player }: Seat): Result<JoinedPayload> => {
-    attach(socket, room, player)
-    broadcast(room)
-    return {
-      ok: true,
-      data: { session: { roomCode: room.code, playerId: player.id, token: player.token }, room: rooms.toPublic(room) },
-    }
-  }
+  const joinedPayload = (room: Room, session: JoinedPayload['session']): Result<JoinedPayload> => ({
+    ok: true,
+    data: { session, room: rooms.toPublic(room) },
+  })
 
   io.on('connection', (socket) => {
     /** Runs a handler, turning RoomErrors into `{ ok: false }` acks. */
@@ -94,60 +224,75 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
       if (typeof ack === 'function') ack(result)
     }
 
-    socket.on('room:create', (payload, ack) =>
+    const requireSeat = () => {
+      const seat = seatOf(socket)
+      if (!seat) throw new RoomError("You're not in a room.")
+      return seat
+    }
+
+    const requireHostRoom = () => {
+      const room = hostRoomOf(socket)
+      if (!room) throw new RoomError('Only the host screen can do that.')
+      return room
+    }
+
+    // ----- Host screen -----
+
+    socket.on('host:create', (ack) =>
       handle(ack, () => {
         leave(socket)
-        return joined(socket, rooms.createRoom(payload?.nickname, payload?.look, socket.id))
+        const room = rooms.createRoom(socket.id)
+        attachHost(socket, room)
+        return joinedPayload(room, { role: 'host', roomCode: room.code, token: room.hostToken })
       }),
     )
 
-    socket.on('room:join', (payload, ack) =>
+    socket.on('host:end-match', (ack) =>
       handle(ack, () => {
-        leave(socket)
-        return joined(socket, rooms.joinRoom(payload?.roomCode, payload?.nickname, payload?.look, socket.id))
+        const room = requireHostRoom()
+        if (room.phase !== 'in-game') throw new RoomError('No match is running.')
+        stopMatch(room)
+        rooms.endMatch(room)
+        for (const player of room.players.values()) if (!player.connected) scheduleSeatRemoval(room, player)
+        broadcast(room)
+        return { ok: true, data: null }
       }),
     )
-
-    socket.on('room:rejoin', (payload, ack) =>
-      handle(ack, () => {
-        const seat = rooms.authenticate(payload?.roomCode, payload?.playerId, payload?.token)
-        const current = seatOf(socket)
-        if (current && current.player.id !== seat.player.id) leave(socket)
-        // Same player open in another tab/device: that one loses the seat.
-        const previous = seat.player.socketId && seat.player.socketId !== socket.id ? io.sockets.sockets.get(seat.player.socketId) : undefined
-        if (previous) {
-          detach(previous)
-          previous.emit('session:ended', 'You joined from another tab or device.')
-        }
-        return joined(socket, seat)
-      }),
-    )
-
-    socket.on('room:leave', () => leave(socket))
 
     socket.on('room:kick', (targetId) => {
-      const seat = seatOf(socket)
-      if (!seat || typeof targetId !== 'string') return
+      const room = hostRoomOf(socket)
+      if (!room || typeof targetId !== 'string') return
       try {
-        const target = rooms.kick(seat.room, seat.player.id, targetId)
-        cancelRemoval(target.id)
-        const targetSocket = target.socketId ? io.sockets.sockets.get(target.socketId) : undefined
+        const target = rooms.kick(room, targetId)
+        clearTimer(playerTimers, target.id)
+        const targetSocket = socketById(target.socketId)
         if (targetSocket) {
           detach(targetSocket)
           targetSocket.emit('session:ended', 'The host removed you from the room.')
         }
-        broadcast(seat.room)
+        broadcast(room)
       } catch (err) {
         if (!(err instanceof RoomError)) console.error('[lobby]', err)
       }
     })
 
+    // ----- Players -----
+
+    socket.on('room:join', (payload, ack) =>
+      handle(ack, () => {
+        leave(socket)
+        const { room, player } = rooms.joinRoom(payload?.roomCode, payload?.nickname, payload?.look, socket.id)
+        attachPlayer(socket, room, player)
+        broadcast(room)
+        return joinedPayload(room, { role: 'player', roomCode: room.code, playerId: player.id, token: player.token })
+      }),
+    )
+
     socket.on('player:update', (payload, ack) =>
       handle(ack, () => {
-        const seat = seatOf(socket)
-        if (!seat) throw new RoomError("You're not in a room.")
-        rooms.updatePlayer(seat.room, seat.player, { nickname: payload?.nickname, look: payload?.look })
-        broadcast(seat.room)
+        const { room, player } = requireSeat()
+        rooms.updatePlayer(room, player, { nickname: payload?.nickname, look: payload?.look })
+        broadcast(room)
         return { ok: true, data: null }
       }),
     )
@@ -161,42 +306,86 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
 
     socket.on('game:start', (ack) =>
       handle(ack, () => {
-        const seat = seatOf(socket)
-        if (!seat) throw new RoomError("You're not in a room.")
-        rooms.startGame(seat.room, seat.player.id)
-        const state = rooms.toPublic(seat.room)
-        io.to(channel(seat.room.code)).emit('game:started', state)
-        broadcast(seat.room)
+        const { room, player } = requireSeat()
+        rooms.startGame(room, player.id)
+        schedulePhaseEnd(room)
+        const state = rooms.toPublic(room)
+        io.to(channel(room.code)).emit('game:started', state)
+        broadcast(room)
         options.onGameStart?.(state)
         return { ok: true, data: null }
       }),
     )
 
+    socket.on('strategy:submit', (strategy, ack) =>
+      handle(ack, () => {
+        const { room, player } = requireSeat()
+        if (room.phase !== 'in-game' || !room.match) throw new RoomError('No match is running.')
+        lockStrategy(room.match, player.id, strategy, playerName(room))
+        if (allStrategiesLocked(room.match)) beginBattle(room)
+        else broadcast(room)
+        return { ok: true, data: null }
+      }),
+    )
+
+    // ----- Both -----
+
+    socket.on('room:rejoin', (payload, ack) =>
+      handle(ack, () => {
+        if (payload?.role === 'host') {
+          const room = rooms.authenticateHost(payload.roomCode, payload.token)
+          if (hostRoomOf(socket) !== room) leave(socket)
+          replacePrevious(room.hostSocketId, socket)
+          attachHost(socket, room)
+          broadcast(room)
+          return joinedPayload(room, { role: 'host', roomCode: room.code, token: room.hostToken })
+        }
+        const seat = rooms.authenticate(payload?.roomCode, payload?.role === 'player' ? payload.playerId : null, payload?.token)
+        if (seatOf(socket)?.player !== seat.player) leave(socket)
+        replacePrevious(seat.player.socketId, socket)
+        attachPlayer(socket, seat.room, seat.player)
+        broadcast(seat.room)
+        return joinedPayload(seat.room, {
+          role: 'player',
+          roomCode: seat.room.code,
+          playerId: seat.player.id,
+          token: seat.player.token,
+        })
+      }),
+    )
+
+    socket.on('room:leave', () => leave(socket))
+
     socket.on('disconnect', () => {
+      const hostRoom = hostRoomOf(socket)
+      if (hostRoom) {
+        hostRoom.hostConnected = false
+        hostRoom.hostSocketId = null
+        broadcast(hostRoom)
+        hostTimers.set(
+          hostRoom.code,
+          later(() => {
+            hostTimers.delete(hostRoom.code)
+            if (isLive(hostRoom) && !hostRoom.hostConnected) closeRoom(hostRoom, 'The host screen disconnected, so the room was closed.')
+          }, hostGraceMs),
+        )
+        return
+      }
+
       const seat = seatOf(socket)
       if (!seat) return
-      const { room, player } = seat
-      player.connected = false
-      player.socketId = null
-      broadcast(room)
-
-      const grace = room.phase === 'lobby' ? lobbyGraceMs : gameGraceMs
-      removalTimers.set(
-        player.id,
-        setTimeout(() => {
-          removalTimers.delete(player.id)
-          if (player.connected || rooms.getRoom(room.code) !== room) return
-          if (room.phase === 'lobby') {
-            const remaining = rooms.removePlayer(room, player.id)
-            if (remaining) broadcast(remaining)
-            else options.onRoomEmpty?.(room.code)
-          } else if ([...room.players.values()].every((p) => !p.connected)) {
-            // Mid-game players keep their robot; the room is dropped once everybody is gone.
-            rooms.deleteRoom(room)
-            options.onRoomEmpty?.(room.code)
-          }
-        }, grace),
-      )
+      seat.player.connected = false
+      seat.player.socketId = null
+      broadcast(seat.room)
+      // Mid-match, disconnected players keep their character (and the last strategy) until the match ends.
+      if (seat.room.phase === 'lobby') scheduleSeatRemoval(seat.room, seat.player)
     })
   })
+
+  return {
+    awardQuizReward: (roomCode, quizRoundId, playerId) => {
+      const room = rooms.getRoom(roomCode)
+      if (room?.match && awardQuizReward(room.match, quizRoundId, playerId, rooms.matchRules)) broadcast(room)
+    },
+  }
 }

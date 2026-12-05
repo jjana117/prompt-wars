@@ -1,5 +1,6 @@
 import { sanitizeNickname, type SessionInfo } from '../../shared/protocol.ts'
 import { DEFAULT_LOOK, isRobotLook, type RobotLook } from '../../shared/robots.ts'
+import { isStrategy, type Strategy } from '../../shared/strategy.ts'
 
 // Per-tab, so several tabs on one computer can play as different players while testing.
 const SESSION_KEY = 'promptWars.session'
@@ -23,10 +24,26 @@ function write(storage: Storage, key: string, value: unknown): void {
 }
 
 export function loadSession(): SessionInfo | null {
-  const s = read(sessionStorage, SESSION_KEY) as Partial<SessionInfo> | null
-  return s && typeof s.roomCode === 'string' && typeof s.playerId === 'string' && typeof s.token === 'string'
-    ? { roomCode: s.roomCode, playerId: s.playerId, token: s.token }
-    : null
+  const s = read(sessionStorage, SESSION_KEY) as Record<string, unknown> | null
+  if (!s || typeof s.roomCode !== 'string' || typeof s.token !== 'string') return null
+  if (s.role === 'host') return { role: 'host', roomCode: s.roomCode, token: s.token }
+  if (s.role === 'player' && typeof s.playerId === 'string') {
+    return { role: 'player', roomCode: s.roomCode, playerId: s.playerId, token: s.token }
+  }
+  return null
+}
+
+// The player's last strategy, so they only tweak it between rounds instead of rebuilding it.
+const STRATEGY_KEY = 'promptWars.strategy'
+
+export function loadStrategy(): Strategy | null {
+  const s = read(sessionStorage, STRATEGY_KEY) as Strategy | null
+  // The "specific player" target is checked against the current opponents by the prompt builder.
+  return s && isStrategy({ ...s, target: 'closest', targetPlayerId: null }, []) ? s : null
+}
+
+export function saveStrategy(strategy: Strategy): void {
+  write(sessionStorage, STRATEGY_KEY, strategy)
 }
 
 export function saveSession(session: SessionInfo): void {

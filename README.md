@@ -13,7 +13,7 @@ npm install
 npm run dev      # starts the game server (port 3001) and Vite (port 5173) together
 ```
 
-Open http://localhost:5173, create a game and scan the QR code with a phone.
+Open http://localhost:5173 on a laptop (or TV) and click **Host on this screen**. The laptop is the big screen: it shows the QR code, who joined, and later the battle. Players scan the QR code with their phones. To test alone, open extra browser tabs as players.
 
 | Script | What it does |
 |---|---|
@@ -37,35 +37,51 @@ A Cloudflare Quick Tunnel URL is temporary and may change each time the tunnel i
 
 Some public, school and office Wi-Fi networks stop devices from seeing each other. Use a tunnel there.
 
-Copy `.env.example` to `.env` for all options (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`).
+Copy `.env.example` to `.env` for all options (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`, `STRATEGY_SECONDS`, `BATTLE_SECONDS`).
 
 ## Project layout
 
 ```
 shared/            Code used by both server and client
-  protocol.ts      Socket.IO event types, room/player shapes, validation helpers
+  protocol.ts      Socket.IO event types, room/player/match shapes, validation helpers
+  strategy.ts      Prompt Builder blocks, strategy validation, strategy → prompt sentence
+  quiz.ts          Brain Boost quiz rules (+ quizQuestions.ts)
   robots.ts        Mascot cosmetics catalog (colors, hair, accessories)
   robotSvg.ts      Renders a robot look to an SVG string / data URL (React, Phaser, …)
 server/
   index.ts         Express + Socket.IO entry point
-  rooms.ts         RoomManager: rooms, players, host, ready state (pure logic, unit-tested)
-  lobby.ts         Socket.IO handlers for the lobby, reconnects, disconnect grace periods
+  rooms.ts         RoomManager: rooms, players, ready state, starting/ending matches (pure logic, unit-tested)
+  match.ts         Match state: strategy/battle phases, HP, stored strategies, quiz rewards (pure logic, unit-tested)
+  lobby.ts         Socket.IO handlers: host screen, players, match phase timers, reconnects
+  quiz/            Brain Boost quiz timing and socket handlers
   network.ts       LAN IP detection and PUBLIC_URL handling
 src/
-  lobby/           Home screen, lobby screen, robot customizer, useLobby hook
-  components/      RobotAvatar, QrCode
+  lobby/           Home screen, mascot customizer, useLobby hook (all client state + actions)
+  host/            Big screen: lobby (QR code + players) and match (arena, HP, phase, quiz banner)
+  player/          Phone: lobby (customize, ready, start), prompt builder, battle HUD
+  features/quiz/   Quiz overlay shown on phones
+  components/      RobotAvatar, MascotModel, HealthBar, QrCode, countdown
   net/             Socket connection and browser storage
 ```
 
-## Lobby & multiplayer
+## How a game flows
 
-- One server hosts many games at once. Each game is a **room** with a 4-character code (no `0/O/1/I`).
-- The creator is the **host**. Rooms hold 2–4 players by default. The host can remove players and starts the match once everyone is ready.
-- Each tab keeps a session token, so a page reload or a dropped connection reclaims the same seat. Lobby seats are held for 30 s after a disconnect. Mid-game rooms survive 2 min with nobody connected. If the host leaves, another player becomes host.
-- Players customize the JetBrains mascot in the lobby with colors, hairstyles, and accessories. The server validates these cosmetic choices and shares them with the room.
+1. **Host screen (laptop/TV)** creates the room. It is not a player: it shows the room code, the QR code and who has joined, and can remove players.
+2. **Phones** join with the code, pick a nickname, customize their mascot and press **I'm ready!** Once everyone (at least 2) is ready, **any player** can press **Start game**.
+3. The match alternates two phases until the host presses **End match** (everyone returns to the lobby):
+   - **Strategy phase** (45 s): each phone shows the Prompt Builder (playstyle, target, weapon, up to 2 modifiers), combined into one sentence for Junie. It ends early once everyone locks in. The host screen shows who has locked in.
+   - **Battle phase** (35 s): the host screen shows the arena and everyone's HP. Phones show your own mascot and health bar large, and the other players small. About 20 s in, a **Brain Boost** quiz pops up on all phones (the host screen shows the question too); the first correct answer gets +2 HP.
+
+Other details:
+
+- One server hosts many games at once. Each game is a **room** with a 4-character code (no `0/O/1/I`). Rooms hold 2–4 players by default.
+- Every tab keeps a session token, so a page reload or a dropped connection reclaims the same place (host or player). Lobby seats are held for 30 s after a disconnect; mid-match, players keep their robot until the match ends. If the host screen is gone for 60 s, the room closes.
+- Mascot looks and strategies are validated on the server. Strategies stay private: other players only see whether you have locked in.
 
 ### Hooking in the game logic
 
-When the host starts a match, the server emits `game:started` to the room and calls `onGameStart(room)` in `server/index.ts`. That's where the battle engine takes over. On the client, `src/lobby/MatchPlaceholder.tsx` is what players see after the start; replace it with the arena / prompt builder.
+- `server/index.ts` → `onBattleStart(room)` is called whenever a battle phase begins. That's where the battle engine (Junie plans, movement, damage) should start. Each fighter's strategy and the generated prompt sentence are in `room.match.fighters` (see `server/match.ts`). HP lives in the same place, so damage just lowers `fighter.hp`.
+- `src/host/Arena.tsx` is a placeholder map with fixed spawn points; replace it with the real maps and robot positions.
+- Phase lengths and HP rules are in `DEFAULT_MATCH_RULES` (`server/match.ts`).
 
-To draw a player's robot anywhere, use `robotDataUrl(player.look)` from `shared/robotSvg.ts`. For example, in Phaser: `this.load.svg(key, robotDataUrl(look))`.
+The arena and customization preview render the same 3D mascot from `createMascotModel(player.look)` in `shared/mascotModel.ts`. The model returns triangle positions, normals, and material colors in world units, with Y up and the face pointing toward +Z. React can render it through `MascotModel` in `src/components`. For flat UI portraits, use `robotDataUrl(player.look)` from `shared/robotSvg.ts`.

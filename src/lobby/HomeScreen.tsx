@@ -15,7 +15,8 @@ export function HomeScreen({ lobby, inviteCode, onJoined }: Props) {
   const [profile] = useState(loadProfile)
   const [nickname, setNickname] = useState(profile.nickname)
   const [code, setCode] = useState(inviteCode ?? '')
-  const [showCreate, setShowCreate] = useState(!inviteCode)
+  // Players arriving from a QR code only need the join form.
+  const [showHost, setShowHost] = useState(!inviteCode)
 
   const validName = sanitizeNickname(nickname)
   const validCode = normalizeRoomCode(code)
@@ -25,8 +26,8 @@ export function HomeScreen({ lobby, inviteCode, onJoined }: Props) {
     if (validName && validCode && (await lobby.joinRoom(validCode, validName, profile.look))) onJoined()
   }
 
-  const create = async () => {
-    if (validName && (await lobby.createRoom(validName, profile.look))) onJoined()
+  const host = async () => {
+    if (await lobby.hostGame()) onJoined()
   }
 
   return (
@@ -75,19 +76,25 @@ export function HomeScreen({ lobby, inviteCode, onJoined }: Props) {
           Join game
         </button>
 
-        {showCreate ? (
-          <>
-            <div className="divider">or</div>
-            <button className="btn btn-secondary" type="button" disabled={!validName || lobby.busy} onClick={create}>
-              Create a new game
-            </button>
-          </>
-        ) : (
-          <button className="btn btn-link" type="button" onClick={() => setShowCreate(true)}>
-            Create a new game instead
-          </button>
-        )}
       </form>
+
+      {showHost ? (
+        <section className="card stack host-cta">
+          <div>
+            <h2>Host a game</h2>
+            <p className="hint">
+              Use a laptop or TV as the big screen. It shows the QR code and the battle; everyone plays on their phone.
+            </p>
+          </div>
+          <button className="btn btn-secondary" type="button" disabled={lobby.busy} onClick={host}>
+            Host on this screen
+          </button>
+        </section>
+      ) : (
+        <button className="btn btn-link host-link" type="button" onClick={() => setShowHost(true)}>
+          Host a new game instead
+        </button>
+      )}
 
       {!lobby.connected && <p className="status-note">Connecting to the game server…</p>}
     </main>

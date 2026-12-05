@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { normalizeRoomCode } from '../shared/protocol.ts'
+import { HostLobbyScreen } from './host/HostLobbyScreen.tsx'
+import { HostMatchScreen } from './host/HostMatchScreen.tsx'
 import { HomeScreen } from './lobby/HomeScreen.tsx'
-import { LobbyScreen } from './lobby/LobbyScreen.tsx'
-import { MatchPlaceholder } from './lobby/MatchPlaceholder.tsx'
 import { useLobby } from './lobby/useLobby.ts'
+import { PlayerLobbyScreen } from './player/PlayerLobbyScreen.tsx'
+import { PlayerMatchScreen } from './player/PlayerMatchScreen.tsx'
 
 const readInviteCode = () => normalizeRoomCode(new URLSearchParams(location.search).get('room'))
 
 export default function App() {
   const lobby = useLobby()
   const [inviteCode, setInviteCode] = useState(readInviteCode)
+  const room = lobby.room
 
   // Drop ?room=… from the address bar once used, so leaving doesn't re-offer the same invite.
   const consumeInvite = () => {
@@ -28,13 +31,20 @@ export default function App() {
         </button>
       </main>
     )
-  } else if (lobby.room && lobby.me) {
-    screen =
-      lobby.room.phase === 'in-game' ? (
-        <MatchPlaceholder lobby={lobby} room={lobby.room} />
-      ) : (
-        <LobbyScreen lobby={lobby} room={lobby.room} me={lobby.me} />
-      )
+  } else if (room && lobby.role === 'host') {
+    // The big screen (laptop/TV): QR code + players, then the arena.
+    screen = room.match ? (
+      <HostMatchScreen lobby={lobby} room={room} match={room.match} />
+    ) : (
+      <HostLobbyScreen lobby={lobby} room={room} />
+    )
+  } else if (room && lobby.me) {
+    // A player's phone: customize + ready, then prompt builder / battle HUD / quiz.
+    screen = room.match ? (
+      <PlayerMatchScreen lobby={lobby} room={room} me={lobby.me} match={room.match} />
+    ) : (
+      <PlayerLobbyScreen lobby={lobby} room={room} me={lobby.me} />
+    )
   } else {
     screen = <HomeScreen lobby={lobby} inviteCode={inviteCode} onJoined={consumeInvite} />
   }
