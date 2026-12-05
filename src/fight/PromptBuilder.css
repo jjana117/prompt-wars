@@ -1,0 +1,275 @@
+.prompt-panel {
+  min-width: 0;
+  border: 1px solid #d6cbdf;
+  background: #fdfaff;
+  scroll-margin-top: 79px;
+}
+
+.prompt-panel-heading {
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid #dbd1e2;
+  background: linear-gradient(122deg, #f6eaff, #fff3f9 72%);
+}
+
+.prompt-panel-title,
+.robot-switcher {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.prompt-panel-title h2 {
+  margin: 0;
+  font-size: 1.54rem;
+  font-weight: 920;
+  letter-spacing: -0.065em;
+  line-height: 1;
+}
+
+.prompt-title-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  background: #241533;
+  color: #fff;
+  clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%);
+}
+
+.prompt-draft {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: #573763;
+  font: 650 0.65rem ui-monospace, Consolas, monospace;
+}
+
+.robot-switcher { margin-top: 9px; }
+
+.robot-switcher button {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 35px;
+  padding-inline: 8px;
+  border: 1px solid #cdbdd9;
+  background: #fff;
+  color: #412950;
+  font-size: 0.77rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.robot-switcher button:hover { background: #f0e5f8; }
+.robot-switcher button .tactic-icon { color: #5e4770; }
+.robot-switcher button[aria-pressed='true'] { border-color: #251630; background: #251630; color: #fff; }
+.robot-switcher button[aria-pressed='true'] .tactic-icon { color: var(--switch-color); }
+
+.tactic-workbench {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+
+.tactic-board { display: grid; min-width: 0; gap: 9px; }
+.tactic-group { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.tactic-group legend { padding: 0 0 5px; color: #281938; font-size: 0.79rem; font-weight: 850; }
+.tactic-group-hint { margin-left: 6px; color: #675574; font-size: 0.68rem; font-weight: 600; white-space: nowrap; }
+.tactic-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+
+.tactic-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 5px;
+  border: 1px solid #d0c2da;
+  background: #fff;
+  color: #332343;
+  font-size: 0.73rem;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tactic-option:hover:enabled { border-color: #8b5aac; background: #f0e1fa; }
+.tactic-option[aria-pressed='true'] { border-color: #6b36a8; background: #ecddff; color: #2f1550; }
+.tactic-option[aria-pressed='true'] .tactic-option-icon { background: #dcc5ff; color: #55239a; }
+.tactic-option:disabled { opacity: 0.6; cursor: default; }
+.tactic-option-icon { display: grid; flex: none; width: 22px; height: 22px; place-items: center; background: #ece2f6; color: #6c438a; }
+.tactic-option-icon .tactic-icon { width: 15px; height: 15px; }
+.tactic-option-text { min-inline-size: 0; font-weight: 750; overflow-wrap: anywhere; }
+.tactic-option-text small { display: block; margin-top: 3px; color: #58466b; font-size: 0.66rem; font-weight: 550; }
+
+.tactic-details { padding-top: 5px; border-top: 1px solid #d9cce3; }
+.tactic-details summary { padding-block: 4px; color: #4d3760; font-size: 0.75rem; font-weight: 750; cursor: pointer; }
+.tactic-details > .tactic-group { margin-top: 7px; }
+
+.tactic-output { padding: 8px; border-left: 3px solid #6b57ff; background: #eee6f5; }
+.tactic-output h3 { display: flex; align-items: center; gap: 5px; margin: 0; color: #422257; font-size: 0.79rem; font-weight: 850; }
+.tactic-output .tactic-icon { width: 13px; height: 13px; }
+.tactic-prompt { margin: 5px 0 8px; color: #3c2a48; font-size: 0.77rem; line-height: 1.48; overflow-wrap: anywhere; }
+.custom-order { display: grid; gap: 5px; padding-top: 7px; border-top: 1px solid #cebedd; color: #4d3760; font-size: 0.74rem; font-weight: 740; }
+.custom-order input { width: 100%; padding: 6px; border: 1px solid #bca7ca; background: #fff; color: #322243; font: inherit; font-weight: 500; }
+.custom-order input:focus-visible { outline: 2px solid #6b57ff; outline-offset: 1px; }
+.order-feedback { margin: 4px 0 0; color: #62516f; font-size: 0.67rem; line-height: 1.35; }
+.order-feedback[data-invalid='true'] { color: #8e2457; }
+
+.tactic-icon {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.tactic-icon::before,
+.tactic-icon::after {
+  position: absolute;
+  background: currentColor;
+}
+
+.tactic-icon::before {
+  inset: 0;
+  content: '';
+}
+
+.tactic-icon[data-icon='bolt']::before {
+  clip-path: polygon(56% 3%, 17% 59%, 45% 59%, 37% 97%, 85% 40%, 56% 40%, 65% 3%);
+}
+
+.tactic-icon[data-icon='shield']::before {
+  clip-path: polygon(50% 5%, 88% 20%, 82% 64%, 68% 82%, 50% 95%, 32% 82%, 18% 64%, 12% 20%);
+}
+
+.tactic-icon[data-icon='balance']::before {
+  inset: 2px;
+  background: linear-gradient(currentColor 0 0) center 2px / 100% 2px,
+    linear-gradient(currentColor 0 0) center / 2px 100%,
+    linear-gradient(currentColor 0 0) center bottom / 65% 2px;
+  background-repeat: no-repeat;
+}
+
+.tactic-icon[data-icon='spark']::before {
+  clip-path: polygon(50% 2%, 63% 36%, 98% 50%, 63% 64%, 50% 98%, 37% 64%, 2% 50%, 37% 36%);
+}
+
+.tactic-icon[data-icon='bomb']::before {
+  inset: 4px 2px 1px;
+  border-radius: 48%;
+}
+
+.tactic-icon[data-icon='bomb']::after {
+  inset: 1px 3px auto auto;
+  width: 6px;
+  height: 6px;
+  clip-path: polygon(0 100%, 39% 40%, 100% 0, 100% 50%, 54% 70%, 38% 100%);
+  content: '';
+}
+
+.tactic-icon[data-icon='beam']::before {
+  clip-path: polygon(4% 73%, 78% 6%, 94% 6%, 94% 22%, 20% 89%, 4% 89%);
+}
+
+.tactic-icon[data-icon='beam']::after {
+  inset: 0;
+  clip-path: polygon(58% 74%, 96% 39%, 96% 56%, 58% 91%);
+  content: '';
+}
+
+.tactic-icon:is([data-icon='scope'], [data-icon='target'], [data-icon='center'])::before {
+  inset: 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.tactic-icon[data-icon='scope']::after {
+  inset: 0;
+  background: linear-gradient(currentColor 0 0) center / 1.5px 100%,
+    linear-gradient(currentColor 0 0) center / 100% 1.5px;
+  background-repeat: no-repeat;
+  content: '';
+}
+
+.tactic-icon[data-icon='target']::after,
+.tactic-icon[data-icon='center']::after {
+  inset: 6px;
+  border-radius: 50%;
+  content: '';
+}
+
+.tactic-icon[data-icon='heart']::before {
+  clip-path: polygon(50% 25%, 68% 8%, 85% 12%, 96% 30%, 93% 52%, 50% 94%, 7% 52%, 4% 30%, 15% 12%, 32% 8%);
+}
+
+.tactic-icon[data-icon='crown']::before {
+  clip-path: polygon(8% 25%, 32% 45%, 50% 13%, 68% 45%, 92% 25%, 81% 79%, 19% 79%);
+}
+
+.tactic-icon[data-icon='robot']::before {
+  inset: 4px 1px 2px;
+  border: 1.5px solid currentColor;
+  border-radius: 4px;
+  background: radial-gradient(circle at 32% 55%, currentColor 0 1px, transparent 1.3px),
+    radial-gradient(circle at 68% 55%, currentColor 0 1px, transparent 1.3px);
+}
+
+.tactic-icon[data-icon='robot']::after {
+  inset: 1px calc(50% - 1px) auto;
+  height: 4px;
+  border-radius: 1px;
+  content: '';
+}
+
+.tactic-icon[data-icon='wall']::before {
+  inset: 2px;
+  background: linear-gradient(currentColor 0 0) top left / 62% 39%,
+    linear-gradient(currentColor 0 0) top right / 26% 39%,
+    linear-gradient(currentColor 0 0) bottom left / 26% 39%,
+    linear-gradient(currentColor 0 0) bottom right / 62% 39%;
+  background-repeat: no-repeat;
+}
+
+.tactic-icon[data-icon='pause']::before {
+  inset: 3px 4px;
+  background: linear-gradient(to right, currentColor 0 35%, transparent 35% 65%, currentColor 65%);
+}
+
+.tactic-icon[data-icon='distance']::before {
+  clip-path: polygon(0 50%, 29% 19%, 29% 41%, 71% 41%, 71% 19%, 100% 50%, 71% 81%, 71% 59%, 29% 59%, 29% 81%);
+}
+
+.tactic-icon[data-icon='note']::before {
+  inset: 2px 3px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+  background: linear-gradient(currentColor 0 0) center 35% / 65% 1px,
+    linear-gradient(currentColor 0 0) center 66% / 65% 1px;
+  background-repeat: no-repeat;
+}
+
+.tactic-icon[data-icon='lock']::before {
+  inset: 7px 2px 1px;
+  border-radius: 2px;
+}
+
+.tactic-icon[data-icon='lock']::after {
+  inset: 2px 4px 5px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px 5px 0 0;
+  background: transparent;
+  content: '';
+}
+
+@media (min-width: 690px) and (max-width: 1020px) {
+  .tactic-workbench { grid-template-columns: minmax(0, 1fr) minmax(200px, 35%); align-items: start; }
+}
+
+@media (max-width: 560px) {
+  .prompt-panel { scroll-margin-top: 107px; }
+}
