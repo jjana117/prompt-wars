@@ -21,7 +21,7 @@ const rooms = new RoomManager({
   maxPlayers: envInt('MAX_PLAYERS'),
   matchRules: {
     ...(envInt('STRATEGY_SECONDS') && { strategyMs: envInt('STRATEGY_SECONDS')! * 1000 }),
-    ...(envInt('BATTLE_BEATS') && { beatsPerBattle: Math.max(3, Math.round(envInt('BATTLE_BEATS')! / 3) * 3) }),
+    ...(envInt('QUIZ_EVERY_BEATS') !== undefined && { quizEveryBeats: envInt('QUIZ_EVERY_BEATS')! }),
     ...(envInt('BEAT_MS') && { beatMs: envInt('BEAT_MS')! }),
   },
 })
@@ -68,7 +68,7 @@ const lobby = registerLobby(io, rooms, {
   onGameStart: (room) => {
     console.log(`[lobby] Room ${room.code} started a match with ${room.players.length} players`)
   },
-  // Once per battle phase the battle pauses for a Brain Boost quiz on every phone, then resumes.
+  // Every few beats the battle pauses for a Brain Boost quiz on the phones of players still standing, then resumes.
   onQuizBreak: (roomCode, playerIds, resume) => quizzes.runRound(roomCode, playerIds, resume),
   onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),
   onRoomClosed: (roomCode) => quizzes.stopRoom(roomCode),

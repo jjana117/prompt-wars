@@ -1,5 +1,6 @@
-// Match state: strategy phases (players prompt on phones) alternate with battle phases (the battle engine
-// plays beats, shown on the host screen). Pure logic with no timers or networking.
+// Match state: one prompting window (players lock in a strategy on their phones), then the battle engine plays
+// beats (shown on the host screen) until one robot is left, pausing every few beats for the Brain Boost quiz.
+// Pure logic with no timers or networking.
 
 import type { BattleFrame } from '../shared/battle.ts'
 import type { MatchPhase, PublicMatchState } from '../shared/protocol.ts'
@@ -21,16 +22,12 @@ import { STARTING_HP } from './fight/domain/combatRules.ts'
 import { SWITCHYARD } from './fight/maps.ts'
 
 export interface MatchRules {
-  /** Prompting window before every battle phase. */
+  /** The prompting window before the battle. Strategies are final after it. */
   strategyMs: number
   /** Time between battle beats. */
   beatMs: number
-  /** Beats per battle phase (a multiple of 3, the engine's round length). */
-  beatsPerBattle: number
-  /** The Brain Boost quiz pauses the battle after this many beats (0 = no quiz). */
-  quizAfterBeat: number
-  /** Rough time a quiz takes (answer window + result), used for the battle countdown. */
-  quizPauseMs: number
+  /** The Brain Boost quiz pauses the battle every this many beats (0 = no quiz). */
+  quizEveryBeats: number
   /** The match ends after this many beats in total; remaining HP decides the winner. */
   beatLimit: number
   quizRewardHp: number
@@ -39,16 +36,14 @@ export interface MatchRules {
 export const DEFAULT_MATCH_RULES: MatchRules = {
   strategyMs: 15_000,
   beatMs: 1_350,
-  beatsPerBattle: 6,
-  quizAfterBeat: 3,
-  quizPauseMs: 10_000,
+  quizEveryBeats: 6,
   beatLimit: 60,
   quizRewardHp: 2,
 }
 
 export interface Fighter {
   playerId: string
-  /** Latest strategy; kept between rounds so players only tweak it. */
+  /** The strategy locked in during the prompting window (or the default). */
   strategy: Strategy | null
   /** Natural-language prompt built from the strategy (input for Junie). */
   prompt: string | null
@@ -63,8 +58,6 @@ export interface Match {
   arena: Arena
   arenaRows: readonly string[]
   battle: BattleState
-  beatsThisBattle: number
-  quizHeldThisBattle: boolean
   /** The battle is paused while the Brain Boost quiz runs. */
   pausedForQuiz: boolean
   result: BattleResult | null
@@ -72,7 +65,7 @@ export interface Match {
   lastReward: PublicMatchState['lastReward']
 }
 
-export type BeatOutcome = 'continue' | 'quiz' | 'battle-over' | 'finished'
+export type BeatOutcome = 'continue' | 'quiz' | 'finished'
 
 export function createMatch(playerIds: readonly string[], now: number, rules: MatchRules): Match {
   const arena = new Arena(SWITCHYARD)
@@ -87,8 +80,6 @@ export function createMatch(playerIds: readonly string[], now: number, rules: Ma
     arena,
     arenaRows: SWITCHYARD.rows,
     battle: createBattle(arena, playerIds, strategies),
-    beatsThisBattle: 0,
-    quizHeldThisBattle: false,
     pausedForQuiz: false,
     result: null,
     rewardedQuizRounds: new Set(),
@@ -105,6 +96,7 @@ export function lockStrategy(
   const fighter = match.fighters.get(playerId)
   if (!fighter) throw new RoomError("You're not in this match.")
   if (match.phase !== 'strategy') throw new RoomError('The battle has already started.')
+  if (fighter.strategyLocked) throw new RoomError('Your strategy is already locked in.')
   const opponents = [...match.fighters.keys()].filter((id) => id !== playerId)
   if (!isStrategy(strategy, opponents)) throw new RoomError('That strategy is not valid.')
   fighter.strategy = copyStrategy(strategy)
@@ -118,10 +110,9 @@ export function allStrategiesLocked(match: Match): boolean {
 
 export function startBattle(match: Match, now: number, rules: MatchRules, playerName: (id: string) => string | undefined): void {
   match.phase = 'battle'
-  match.beatsThisBattle = 0
-  match.quizHeldThisBattle = false
   match.pausedForQuiz = false
-  match.phaseEndsAt = now + rules.beatsPerBattle * rules.beatMs + (rules.quizAfterBeat > 0 ? rules.quizPauseMs : 0)
+  // The battle has no fixed end time (it ends on a knockout); this is the latest it can end, ignoring quiz pauses.
+  match.phaseEndsAt = now + rules.beatLimit * rules.beatMs
   for (const fighter of match.fighters.values()) {
     // Players who didn't lock in keep their last strategy, or get a balanced default.
     if (!fighter.strategy) {
@@ -137,7 +128,6 @@ export function playBeat(match: Match, rules: MatchRules): BeatOutcome {
   if (match.phase !== 'battle') return 'continue'
   if (!match.battle.roundPlans) match.battle = startBattleRound(match.battle, rules.beatLimit)
   match.battle = advanceBattle(match.arena, match.battle, rules.beatLimit)
-  match.beatsThisBattle += 1
 
   const result = battleResult(match.battle, rules.beatLimit)
   if (result) {
@@ -145,26 +135,18 @@ export function playBeat(match: Match, rules: MatchRules): BeatOutcome {
     match.phase = 'finished'
     return 'finished'
   }
-  if (rules.quizAfterBeat > 0 && !match.quizHeldThisBattle && match.beatsThisBattle >= rules.quizAfterBeat) {
-    match.quizHeldThisBattle = true
-    return 'quiz'
-  }
-  // Battle phases end on a round boundary, so the next strategies apply to a fresh round.
-  if (match.beatsThisBattle >= rules.beatsPerBattle && !match.battle.roundPlans) return 'battle-over'
+  if (rules.quizEveryBeats > 0 && match.battle.beat % rules.quizEveryBeats === 0) return 'quiz'
   return 'continue'
 }
 
-export function startStrategyPhase(match: Match, now: number, rules: MatchRules): void {
-  match.round += 1
-  match.phase = 'strategy'
-  match.phaseEndsAt = now + rules.strategyMs
-  match.pausedForQuiz = false
-  for (const fighter of match.fighters.values()) fighter.strategyLocked = false
+/** Players whose robot is still standing. Knocked-out players can't answer quizzes. */
+export function livingFighterIds(match: Match): string[] {
+  return match.battle.robots.filter((robot) => robot.isAlive && match.fighters.has(robot.id)).map((robot) => robot.id)
 }
 
 /** Gives the quiz winner bonus HP once per quiz round. Returns true if HP was awarded. */
 export function awardQuizReward(match: Match, quizRoundId: string, playerId: string, rules: MatchRules): boolean {
-  if (!match.fighters.has(playerId) || match.rewardedQuizRounds.has(quizRoundId)) return false
+  if (!livingFighterIds(match).includes(playerId) || match.rewardedQuizRounds.has(quizRoundId)) return false
   match.rewardedQuizRounds.add(quizRoundId)
   match.battle = healBattleRobot(match.battle, playerId, rules.quizRewardHp)
   match.lastReward = { roundId: quizRoundId, playerId, hp: rules.quizRewardHp }

@@ -18,50 +18,48 @@ export const DEFAULT_STRATEGY: Strategy = ENGINE_DEFAULT_STRATEGY
 interface Block<Id extends string> {
   readonly id: Id
   readonly name: string
-  readonly icon: string
   readonly phrase: string
   readonly detail?: string
 }
 
 export const PLAYSTYLES: readonly Block<Playstyle>[] = [
-  { id: 'aggressive', name: 'Aggressive', icon: '🔥', phrase: 'Play aggressively' },
-  { id: 'defensive', name: 'Defensive', icon: '🛡️', phrase: 'Play defensively' },
-  { id: 'balanced', name: 'Balanced', icon: '⚖️', phrase: 'Play a balanced game' },
-  { id: 'unpredictable', name: 'Unpredictable', icon: '🎲', phrase: 'Play unpredictably' },
+  { id: 'aggressive', name: 'Aggressive', phrase: 'Play aggressively' },
+  { id: 'defensive', name: 'Defensive', phrase: 'Play defensively' },
+  { id: 'balanced', name: 'Balanced', phrase: 'Play a balanced game' },
+  { id: 'unpredictable', name: 'Unpredictable', phrase: 'Play unpredictably' },
 ]
 
 export const TARGETS: readonly Block<TargetKind>[] = [
-  { id: 'closest', name: 'Closest enemy', icon: '📍', phrase: 'prioritize the closest enemy' },
-  { id: 'weakest', name: 'Weakest enemy', icon: '🩹', phrase: 'prioritize the weakest enemy' },
-  { id: 'strongest', name: 'Strongest enemy', icon: '💪', phrase: 'prioritize the strongest enemy' },
-  { id: 'specific', name: 'Specific player', icon: '🎯', phrase: 'prioritize {player}' },
+  { id: 'closest', name: 'Closest enemy', phrase: 'prioritize the closest enemy' },
+  { id: 'weakest', name: 'Weakest enemy', phrase: 'prioritize the weakest enemy' },
+  { id: 'strongest', name: 'Strongest enemy', phrase: 'prioritize the strongest enemy' },
+  { id: 'specific', name: 'Specific player', phrase: 'prioritize {player}' },
 ]
 
-const weaponNotes: Record<WeaponId, { name: string; icon: string; note: string }> = {
-  bomb: { name: 'Bomb', icon: '💣', note: 'splash hits nearby' },
-  laser: { name: 'Laser', icon: '⚡', note: 'pierces a clear lane' },
-  sniper: { name: 'Sniper', icon: '🔭', note: 'aims one beat first' },
+const weaponNotes: Record<WeaponId, { name: string; note: string }> = {
+  bomb: { name: 'Bomb', note: 'splash hits nearby' },
+  laser: { name: 'Laser', note: 'pierces a clear lane' },
+  sniper: { name: 'Sniper', note: 'aims one beat first' },
 }
 
 export const WEAPONS: readonly Block<WeaponId>[] = (Object.keys(WEAPON_STATS) as WeaponId[]).map((id) => ({
   id,
   name: weaponNotes[id].name,
-  icon: weaponNotes[id].icon,
   phrase: `prefer ${weaponNotes[id].name.toLowerCase()} attacks`,
   detail: `${WEAPON_STATS[id].damage} dmg · range ${WEAPON_STATS[id].range} · ${weaponNotes[id].note}`,
 }))
 
 export const LOW_HEALTH: readonly Block<LowHealthBehavior>[] = [
-  { id: 'seek-cover', name: 'Retreat to cover', icon: '🏃', phrase: 'retreat to cover when your health is low' },
-  { id: 'hold-position', name: 'Hold position', icon: '🧍', phrase: 'hold your position when your health is low' },
-  { id: 'keep-pressing', name: 'Never retreat', icon: '🚫', phrase: 'never retreat, even at low health' },
+  { id: 'seek-cover', name: 'Retreat to cover', phrase: 'retreat to cover when your health is low' },
+  { id: 'hold-position', name: 'Hold position', phrase: 'hold your position when your health is low' },
+  { id: 'keep-pressing', name: 'Never retreat', phrase: 'never retreat, even at low health' },
 ]
 
 export const POSITIONING: readonly Block<Positioning>[] = [
-  { id: 'keep-distance', name: 'Keep distance', icon: '↔️', phrase: 'keep your distance' },
-  { id: 'use-cover', name: 'Hide behind walls', icon: '🧱', phrase: 'hide behind walls' },
-  { id: 'dodge', name: 'Dodge attacks', icon: '🌀', phrase: 'dodge incoming sniper shots' },
-  { id: 'take-center', name: 'Stay in the center', icon: '🎯', phrase: 'stay in the center' },
+  { id: 'keep-distance', name: 'Keep distance', phrase: 'keep your distance' },
+  { id: 'use-cover', name: 'Hide behind walls', phrase: 'hide behind walls' },
+  { id: 'dodge', name: 'Dodge attacks', phrase: 'dodge incoming sniper shots' },
+  { id: 'take-center', name: 'Stay in the center', phrase: 'stay in the center' },
 ]
 
 export const MAX_POSITIONING = 2

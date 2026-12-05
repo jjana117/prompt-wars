@@ -1331,3 +1331,116 @@ h2 {
 .results-list li.is-me {
   border-color: var(--pink);
 }
+
+/* ---------- Icons ---------- */
+
+.icon {
+  flex: none;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.inline-icon {
+  margin-top: -3px;
+}
+
+.btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* Prompt Builder blocks: icon tile + label */
+.block {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.block-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: #b9a8ff;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.block.selected .block-icon {
+  background: var(--brand);
+  color: #fff;
+}
+
+.block-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.block-detail {
+  flex-basis: 100%;
+  line-height: 1.3;
+}
+
+.locked-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.locked-title .icon {
+  color: var(--green);
+}
+
+/* Battle HUD */
+.hud-watch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.hud-me.knocked-out img,
+.hud-other.knocked-out img {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.hud-other.knocked-out {
+  opacity: 0.6;
+}
+
+.ko-badge,
+.winner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+
+.ko-badge {
+  background: rgb(255 92 92 / 0.18);
+  color: #ffb4b4;
+}
+
+.winner-badge {
+  background: rgb(253 182 13 / 0.18);
+  color: #ffd36e;
+}
+
+.arena-overlay-title .icon {
+  color: #ffd36e;
+  margin-top: -6px;
+}
+
+.kick .icon {
+  margin: auto;
+}

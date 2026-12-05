@@ -6,11 +6,11 @@ import {
   awardQuizReward,
   createMatch,
   DEFAULT_MATCH_RULES,
+  livingFighterIds,
   lockStrategy,
   playBeat,
   removeFighter,
   startBattle,
-  startStrategyPhase,
   toPublicMatch,
   type Match,
 } from './match.ts'
@@ -28,15 +28,6 @@ const aggressive: Strategy = {
   customInstruction: '',
 }
 const hpOf = (match: Match, id: string) => toPublicMatch(match, 0, look).fighters.find((f) => f.playerId === id)!.hp
-
-/** Plays beats until something other than 'continue' happens. */
-function playUntilEvent(match: Match) {
-  for (let i = 0; i < 100; i++) {
-    const outcome = playBeat(match, rules)
-    if (outcome !== 'continue') return outcome
-  }
-  throw new Error('battle never stopped')
-}
 
 describe('match', () => {
   it('starts with a strategy phase and full HP for every robot', () => {
@@ -62,8 +53,10 @@ describe('match', () => {
     assert.equal(allStrategiesLocked(match), true)
   })
 
-  it('rejects invalid strategies and changes during battle', () => {
+  it('rejects invalid strategies, a second lock-in and changes during battle', () => {
     const match = createMatch(['a', 'b'], 0, rules)
+    lockStrategy(match, 'b', aggressive, nameOf)
+    assert.throws(() => lockStrategy(match, 'b', DEFAULT_STRATEGY, nameOf), /already locked/)
     assert.throws(() => lockStrategy(match, 'a', { ...aggressive, preferredWeapon: 'nuke' }, nameOf), /not valid/)
     assert.throws(() => lockStrategy(match, 'a', { ...aggressive, target: { kind: 'specific', robotId: 'a' } }, nameOf), /not valid/)
     assert.throws(() => lockStrategy(match, 'zz', aggressive, nameOf), /not in this match/)
@@ -79,36 +72,31 @@ describe('match', () => {
     assert.deepEqual(match.fighters.get('b')!.strategy, DEFAULT_STRATEGY)
   })
 
-  it('pauses once for the quiz, then ends the battle phase on a round boundary', () => {
-    const match = createMatch(['a', 'b'], 0, rules)
-    startBattle(match, 0, rules, nameOf)
-    assert.equal(playUntilEvent(match), 'quiz')
-    assert.equal(match.beatsThisBattle, rules.quizAfterBeat)
-    const next = playUntilEvent(match)
-    if (next === 'finished') return // an early knockout is fine too
-    assert.equal(next, 'battle-over')
-    assert.equal(match.beatsThisBattle % 3, 0)
-    startStrategyPhase(match, 0, rules)
-    assert.equal(match.round, 2)
-    assert.equal(match.phase, 'strategy')
-  })
-
-  it('plays the match to a finish with a winner (or draw) and damaged robots', () => {
+  it('pauses for a quiz every few beats and keeps fighting until one robot is left', () => {
     const match = createMatch(['a', 'b'], 0, rules)
     lockStrategy(match, 'a', aggressive, nameOf)
     lockStrategy(match, 'b', { ...aggressive, preferredWeapon: 'bomb' }, nameOf)
+    startBattle(match, 0, rules, nameOf)
+    const quizBeats: number[] = []
     let outcome
-    for (let phase = 0; phase < 20 && outcome !== 'finished'; phase++) {
-      startBattle(match, 0, rules, nameOf)
-      do outcome = playUntilEvent(match)
-      while (outcome === 'quiz')
-      if (outcome === 'battle-over') startStrategyPhase(match, 0, rules)
+    for (let i = 0; i < rules.beatLimit + 1; i++) {
+      outcome = playBeat(match, rules)
+      if (outcome === 'quiz') quizBeats.push(match.battle.beat)
+      if (outcome === 'finished') break
     }
     assert.equal(outcome, 'finished')
+    assert.ok(quizBeats.every((beat) => beat % rules.quizEveryBeats === 0))
     assert.equal(match.phase, 'finished')
+    assert.equal(match.round, 1, 'there is only one prompting window')
     assert.ok(match.result)
     assert.ok(hpOf(match, 'a') < 10 || hpOf(match, 'b') < 10, 'someone took damage')
-    assert.ok(match.battle.beat <= rules.beatLimit)
+  })
+
+  it('leaves knocked-out players out of quizzes and rewards', () => {
+    const match = createMatch(['a', 'b', 'c'], 0, rules)
+    match.battle = { ...match.battle, robots: match.battle.robots.map((r) => (r.id === 'c' ? r.takeDamage(10) : r)) }
+    assert.deepEqual(livingFighterIds(match), ['a', 'b'])
+    assert.equal(awardQuizReward(match, 'q1', 'c', rules), false)
   })
 
   it('heals the quiz winner once per quiz round, capped at full HP', () => {

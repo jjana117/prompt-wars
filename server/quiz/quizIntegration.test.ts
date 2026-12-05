@@ -39,8 +39,8 @@ const quizIs = (status: 'active' | 'completed') => (state: PublicQuizRoundState 
 test('host screen + two phones: start, lock strategies, battle pauses for a shared quiz, reward, battle resumes', { timeout: 10_000 }, async () => {
   const httpServer = createServer()
   const io: GameServer = new Server(httpServer)
-  // Fast beats; the quiz pauses the battle after two beats.
-  const rooms = new RoomManager({ matchRules: { beatMs: 30, quizAfterBeat: 2 } })
+  // Fast beats; the quiz pauses the battle every two beats.
+  const rooms = new RoomManager({ matchRules: { beatMs: 30, quizEveryBeats: 2 } })
   const lobby = registerLobby(io, rooms, {
     onQuizBreak: (roomCode, playerIds, resume) => quizzes.runRound(roomCode, playerIds, resume),
     onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { PublicMatchState, PublicPlayer, RoomState } from '../../shared/protocol.ts'
 import { HealthBar } from '../components/HealthBar.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { QuizOverlay } from '../features/quiz/QuizOverlay.tsx'
 import type { Lobby } from '../lobby/useLobby.ts'
@@ -17,7 +18,9 @@ interface Props {
 /** Phone during the match: prompt builder in the strategy phase, HUD in the battle phase, quiz on top when it pops up. */
 export function PlayerMatchScreen({ lobby, room, me, match }: Props) {
   const [submittedAnswer, setSubmittedAnswer] = useState<{ roundId: string; choiceId: string } | null>(null)
-  const quiz = lobby.quiz
+  // Knocked-out players can't answer quizzes; they keep watching.
+  const knockedOut = (match.fighters.find((f) => f.playerId === me.id)?.hp ?? 0) <= 0
+  const quiz = knockedOut ? null : lobby.quiz
 
   // The quiz pops up on top of the current screen, which stays mounted underneath.
   let overlay = null
@@ -31,7 +34,7 @@ export function PlayerMatchScreen({ lobby, room, me, match }: Props) {
               ...quiz.result,
               firstCorrectPlayerId: quiz.result.firstCorrectPlayerId
                 ? quiz.result.firstCorrectPlayerId === me.id
-                  ? 'You! +2 HP'
+                  ? 'You (+2 HP)'
                   : (room.players.find((p) => p.id === quiz.result.firstCorrectPlayerId)?.nickname ?? 'Someone')
                 : null,
             },
@@ -72,7 +75,12 @@ function MatchResults({ room, me, match }: { room: RoomState; me: PublicPlayer; 
   return (
     <main className="screen center results">
       {winner ? <RobotAvatar look={winner.look} size={140} className="bob" /> : null}
-      <h1 className="logo">{winnerId === me.id ? 'You win! 🏆' : winner ? `${winner.nickname} wins!` : 'Draw!'}</h1>
+      {winner && (
+        <span className="winner-badge">
+          <Icon name="trophy" size={18} /> Winner
+        </span>
+      )}
+      <h1 className="logo">{winnerId === me.id ? 'You win!' : winner ? `${winner.nickname} wins!` : 'Draw!'}</h1>
       <p className="hint">
         {match.result?.reason === 'knockout' ? 'Last robot standing.' : 'Time is up: the highest HP wins.'}
       </p>

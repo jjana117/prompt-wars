@@ -1,6 +1,6 @@
 // Socket.IO wiring: host screen creates the room, players join from phones, customize, ready up and start;
-// then the match alternates between the strategy phase (phones) and the battle phase (beats played by the battle
-// engine and drawn on the host screen), pausing once per battle for the Brain Boost quiz.
+// then a single prompting window on the phones, then the battle (beats played by the battle engine and drawn on the
+// host screen) until one robot is left, pausing every few beats for the Brain Boost quiz.
 
 import type { Server, Socket } from 'socket.io'
 import type {
@@ -12,7 +12,7 @@ import type {
   ServerToClientEvents,
 } from '../shared/protocol.ts'
 import { RoomError } from './errors.ts'
-import { allStrategiesLocked, awardQuizReward, lockStrategy, playBeat, startBattle, startStrategyPhase } from './match.ts'
+import { allStrategiesLocked, awardQuizReward, livingFighterIds, lockStrategy, playBeat, startBattle } from './match.ts'
 import type { Player, Room, RoomManager, Seat } from './rooms.ts'
 
 export interface SocketData {
@@ -116,10 +116,11 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
       match.pausedForQuiz = true
       broadcast(room)
       clearTimer(matchTimers, room.code)
-      options.onQuizBreak(room.code, [...match.fighters.keys()], () => {
+      // Only players whose robot is still standing get the quiz.
+      options.onQuizBreak(room.code, livingFighterIds(match), () => {
         if (!isLive(room) || room.match !== match || match.phase !== 'battle' || !match.pausedForQuiz) return
         match.pausedForQuiz = false
-        match.phaseEndsAt = rooms.now() + Math.max(1, rules.beatsPerBattle - match.beatsThisBattle) * rules.beatMs
+        match.phaseEndsAt = rooms.now() + Math.max(1, rules.beatLimit - match.battle.beat) * rules.beatMs
         broadcast(room)
         scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
       })
@@ -127,17 +128,7 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
     }
 
     broadcast(room)
-    // Let the last beat play out on the host screen before switching back to prompting.
-    if (outcome === 'battle-over') scheduleMatch(room, rules.beatMs, () => beginStrategyPhase(room))
-    else scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
-  }
-
-  const beginStrategyPhase = (room: Room) => {
-    if (!room.match || room.match.phase !== 'battle') return
-    options.onBattleEnd?.(room.code)
-    startStrategyPhase(room.match, rooms.now(), rules)
-    broadcast(room)
-    scheduleStrategyEnd(room)
+    scheduleMatch(room, rules.beatMs, () => playNextBeat(room))
   }
 
   const stopMatch = (room: Room) => {

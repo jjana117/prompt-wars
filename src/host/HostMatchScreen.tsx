@@ -4,6 +4,7 @@ import type { PublicMatchState, RoomState } from '../../shared/protocol.ts'
 import type { PublicQuizRoundState } from '../../shared/quiz.ts'
 import { robotDataUrl } from '../../shared/robotSvg.ts'
 import { HealthBar } from '../components/HealthBar.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
 import { BattleCanvas } from '../fight/BattleCanvas.tsx'
@@ -11,7 +12,7 @@ import type { Lobby } from '../lobby/useLobby.ts'
 
 /** The big screen during a match: the live battle, everyone's health, and what phase the match is in. */
 export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: RoomState; match: PublicMatchState }) {
-  const secondsLeft = useCountdown(match.phase === 'finished' ? null : match.phaseEndsAt, lobby.clockOffset)
+  const secondsLeft = useCountdown(match.phase === 'strategy' ? match.phaseEndsAt : null, lobby.clockOffset)
   const lockedIn = match.fighters.filter((f) => f.strategyLocked).length
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.nickname ?? 'Someone'
   const frame = useFrameWithMascots(match.frame, room)
@@ -25,10 +26,10 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
     <main className="host-screen host-match">
       <header className="host-header">
         <div>
-          <span className="eyebrow">Round {match.round}</span>
+          <span className="eyebrow">Prompt Wars</span>
           <h1 className="phase-title">{title}</h1>
         </div>
-        {match.phase !== 'finished' && (
+        {match.phase === 'strategy' && (
           <div className="phase-timer mono" aria-label="Time left in this phase">
             {formatSeconds(secondsLeft)}
           </div>
@@ -69,7 +70,13 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
           {match.phase === 'finished' && match.result && (
             <div className="arena-overlay">
               <p className="arena-overlay-title">
-                {match.result.winnerId ? `🏆 ${nameOf(match.result.winnerId)} wins!` : 'Draw!'}
+                {match.result.winnerId ? (
+                  <>
+                    <Icon name="trophy" size={30} /> {nameOf(match.result.winnerId)} wins!
+                  </>
+                ) : (
+                  'Draw!'
+                )}
               </p>
               <p className="hint">
                 {match.result.reason === 'knockout' ? 'Last robot standing.' : 'Time is up: highest HP wins.'}
@@ -92,10 +99,10 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
                     <RobotAvatar look={player.look} size={52} />
                     <div className="scoreboard-info">
                       <span className="player-name">
-                        {match.result?.winnerId === fighter.playerId && '🏆 '}
+                        {match.result?.winnerId === fighter.playerId && <Icon name="trophy" size={15} className="inline-icon" />}
                         {player.nickname}
                         {match.phase === 'strategy' && (
-                          <span className="hint">{fighter.strategyLocked ? ' ✓ locked in' : ' · prompting…'}</span>
+                          <span className="hint">{fighter.strategyLocked ? ' · locked in' : ' · prompting…'}</span>
                         )}
                         {fighter.hp <= 0 && <span className="hint"> · knocked out</span>}
                         {!player.connected && <span className="hint"> · offline</span>}
@@ -108,7 +115,8 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
           </ol>
           {match.lastReward && (
             <p className="reward-note" key={match.lastReward.roundId}>
-              🧠 {nameOf(match.lastReward.playerId)} won the last Brain Boost: +{match.lastReward.hp} HP
+              <Icon name="bulb" size={15} className="inline-icon" /> {nameOf(match.lastReward.playerId)} won the last Brain Boost: +
+              {match.lastReward.hp} HP
             </p>
           )}
         </aside>
@@ -145,7 +153,9 @@ function QuizBanner({
     const correct = quiz.question.choices.find((c) => c.id === quiz.result.correctChoiceId)
     return (
       <div className="quiz-banner done" role="status">
-        <span className="quiz-banner-tag">Brain Boost</span>
+        <span className="quiz-banner-tag">
+          <Icon name="bulb" size={14} className="inline-icon" /> Brain Boost
+        </span>
         <span>
           Answer: <strong>{correct?.label ?? '?'}</strong> ·{' '}
           {quiz.result.firstCorrectPlayerId ? `${nameOf(quiz.result.firstCorrectPlayerId)} was first! +2 HP` : 'Nobody got it right.'}
@@ -155,7 +165,9 @@ function QuizBanner({
   }
   return (
     <div className="quiz-banner" role="status">
-      <span className="quiz-banner-tag">🧠 Brain Boost · battle paused</span>
+      <span className="quiz-banner-tag">
+        <Icon name="bulb" size={14} className="inline-icon" /> Brain Boost · battle paused
+      </span>
       <span className="quiz-banner-question">{quiz.question.prompt}</span>
       <span className="hint">Answer on your phone · {secondsLeft}s</span>
     </div>

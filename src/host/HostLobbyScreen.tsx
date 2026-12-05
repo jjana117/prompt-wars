@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { RoomState } from '../../shared/protocol.ts'
 import { QrCode } from '../components/QrCode.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { startBlocker } from '../lobby/startBlocker.ts'
 import { isLocalhost, useJoinUrl } from '../lobby/useJoinUrl.ts'
@@ -47,7 +48,7 @@ export function HostLobbyScreen({ lobby, room }: { lobby: Lobby; room: RoomState
                   aria-label={`Remove ${p.nickname}`}
                   onClick={() => confirm(`Remove ${p.nickname} from the room?`) && lobby.kick(p.id)}
                 >
-                  ✕
+                  <Icon name="close" size={16} />
                 </button>
               </li>
             ))}

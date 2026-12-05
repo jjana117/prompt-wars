@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import type { PublicMatchState, PublicPlayer, RoomState } from '../../shared/protocol.ts'
 import { strategyToPrompt } from '../../shared/strategy.ts'
 import { HealthBar } from '../components/HealthBar.tsx'
+import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
-import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
 import type { Lobby } from '../lobby/useLobby.ts'
 import { loadStrategy } from '../net/storage.ts'
 
@@ -18,8 +18,8 @@ interface Props {
 
 /** Phone during the battle: your robot and health up front, everyone else small. The battle itself is on the host screen. */
 export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
-  const secondsLeft = useCountdown(match.phaseEndsAt, lobby.clockOffset)
   const myFighter = match.fighters.find((f) => f.playerId === me.id)
+  const knockedOut = (myFighter?.hp ?? 0) <= 0
   const others = match.fighters.filter((f) => f.playerId !== me.id)
   const strategy = loadStrategy()
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.nickname
@@ -28,30 +28,37 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
   return (
     <main className="screen hud">
       <header className="match-topbar">
-        <span>
-          Round {match.round} · <strong>Battle</strong>
-        </span>
-        <span className="timer-pill mono">{formatSeconds(secondsLeft)}</span>
+        <strong>Battle</strong>
+        {match.pausedForQuiz && <span className="timer-pill">Paused</span>}
       </header>
 
       {!lobby.connected && <div className="banner">Connection lost. Reconnecting…</div>}
 
-      <section className="card hud-me">
-        <RobotAvatar look={me.look} size={170} className="bob" alt="Your mascot" />
+      <section className={`card hud-me${knockedOut ? ' knocked-out' : ''}`}>
+        <RobotAvatar look={me.look} size={170} className={knockedOut ? undefined : 'bob'} alt="Your mascot" />
+        {knockedOut && (
+          <span className="ko-badge">
+            <Icon name="skull" size={16} /> Knocked out
+          </span>
+        )}
         <span className="hud-name">{me.nickname}</span>
         {myFighter && <HealthBar hp={myFighter.hp} maxHp={myFighter.maxHp} size="large" showLabel />}
-        {reward?.playerId === me.id && <div className="reward-pop">+{reward.hp} HP · Hotfix!</div>}
+        {reward?.playerId === me.id && <div className="reward-pop">+{reward.hp} HP</div>}
       </section>
 
       <p className="hud-watch">
-        {match.pausedForQuiz ? '🧠 Battle paused for the Brain Boost quiz' : '📺 Watch the battle on the big screen'}
+        <Icon name={match.pausedForQuiz ? 'bulb' : 'monitor'} size={18} />
+        {knockedOut
+          ? 'Your robot is out. You can still watch the battle on the big screen.'
+          : match.pausedForQuiz
+            ? 'Battle paused for the Brain Boost quiz'
+            : 'Watch the battle on the big screen'}
       </p>
 
       {strategy && (
         <section className="card hud-strategy">
           <span className="eyebrow">Your strategy</span>
           <p className="prompt-text">“{strategyToPrompt(strategy, nameOf)}”</p>
-          <p className="hint">You can change it in the next strategy phase.</p>
         </section>
       )}
 
@@ -60,7 +67,7 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
           const player = room.players.find((p) => p.id === fighter.playerId)
           if (!player) return null
           return (
-            <div key={fighter.playerId} className={`hud-other${player.connected ? '' : ' offline'}`}>
+            <div key={fighter.playerId} className={`hud-other${player.connected ? '' : ' offline'}${fighter.hp <= 0 ? ' knocked-out' : ''}`}>
               <RobotAvatar look={player.look} size={44} />
               <div className="hud-other-info">
                 <span className="player-name">{player.nickname}</span>

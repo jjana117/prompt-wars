@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { normalizeRoomCode } from '../shared/protocol.ts'
 import { HostLobbyScreen } from './host/HostLobbyScreen.tsx'
-import { HostMatchScreen } from './host/HostMatchScreen.tsx'
 import { HomeScreen } from './lobby/HomeScreen.tsx'
 import { useLobby } from './lobby/useLobby.ts'
 import { PlayerLobbyScreen } from './player/PlayerLobbyScreen.tsx'
 import { PlayerMatchScreen } from './player/PlayerMatchScreen.tsx'
+
+// The battle screen pulls in Phaser (several MB). Only the host screen needs it, so phones never download it.
+const HostMatchScreen = lazy(() => import('./host/HostMatchScreen.tsx').then((m) => ({ default: m.HostMatchScreen })))
 
 const readInviteCode = () => normalizeRoomCode(new URLSearchParams(location.search).get('room'))
 
@@ -34,7 +36,16 @@ export default function App() {
   } else if (room && lobby.role === 'host') {
     // The big screen (laptop/TV): QR code + players, then the arena.
     screen = room.match ? (
-      <HostMatchScreen lobby={lobby} room={room} match={room.match} />
+      <Suspense
+        fallback={
+          <main className="screen center">
+            <div className="spinner" />
+            <p>Loading the arena…</p>
+          </main>
+        }
+      >
+        <HostMatchScreen lobby={lobby} room={room} match={room.match} />
+      </Suspense>
     ) : (
       <HostLobbyScreen lobby={lobby} room={room} />
     )
