@@ -161,7 +161,7 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
       .catch(() => null)
       .then((result) => {
         if (!isLive(room) || room.match !== match || match.phase !== 'strategy') {
-          if (result?.kind === 'code') result.brain.dispose()
+          if (result?.kind === 'brain') result.brain.dispose()
           return
         }
         applyJuniePlan(match, playerId, result)

@@ -60,8 +60,8 @@ export interface Fighter {
   planReason: string | null
   /** Short descriptions of Junie's rules for this robot. */
   planRules: string[]
-  /** The code Junie wrote for this robot. */
-  planCode: string | null
+  /** The brain (state machine, as readable JSON) Junie designed for this robot. */
+  planBrain: string | null
   /** Why Junie rejected the player's orders (the code then follows the blocks alone). */
   ordersRejected: string | null
   /** The sandbox running that code; disposed when the match ends or the player leaves. */
@@ -108,7 +108,7 @@ export function createMatch(
     fighters: new Map(
       playerIds.map((playerId) => [
         playerId,
-        { playerId, strategy: null, prompt: null, strategyLocked: false, planner: 'local', planReason: null, planRules: [], planCode: null, ordersRejected: null, brain: null, draft: null },
+        { playerId, strategy: null, prompt: null, strategyLocked: false, planner: 'local', planReason: null, planRules: [], planBrain: null, ordersRejected: null, brain: null, draft: null },
       ]),
     ),
     arena,
@@ -200,14 +200,16 @@ export function markPlanPending(match: Match, playerId: string): void {
 export function applyJuniePlan(match: Match, playerId: string, outcome: JunieOutcome | null): void {
   const fighter = match.fighters.get(playerId)
   if (!fighter || fighter.planner !== 'junie-pending') {
-    // Too late (the battle already started) or the player left: the sandbox isn't needed.
-    if (outcome?.kind === 'code') outcome.brain.dispose()
+    // Too late (the battle already started) or the player left: the brain isn't needed.
+    if (outcome?.kind === 'brain') outcome.brain.dispose()
     return
   }
-  if (outcome?.kind === 'code') {
+  if (outcome?.kind === 'brain') {
     fighter.planner = 'junie'
     fighter.planReason = outcome.summary || null
-    fighter.planCode = outcome.code
+    fighter.planBrain = outcome.source
+    // The brain's states, shown as a list with the current one highlighted.
+    fighter.planRules = outcome.brain.brain.states.map((s) => s.name)
     fighter.ordersRejected = outcome.ordersRejected ?? null
     fighter.brain = outcome.brain
     match.battle = setBattleBrain(match.battle, playerId, outcome.brain)
@@ -219,7 +221,7 @@ export function applyJuniePlan(match: Match, playerId: string, outcome: JunieOut
   }
 }
 
-/** Frees every robot's code sandbox (call when the match ends or the room closes). */
+/** Releases every robot's brain (call when the match ends or the room closes). */
 export function disposeBrains(match: Match): void {
   for (const fighter of match.fighters.values()) {
     fighter.brain?.dispose()
@@ -336,12 +338,12 @@ export function toPublicMatch(match: Match, now: number, look: FighterLook): Pub
       // Junie's summary reveals the strategy, so it's only shared once the battle has started. A rejection
       // reason reveals nothing and the player needs it right away.
       planReason: match.phase === 'strategy' && f.planner !== 'rejected' ? null : f.planReason,
-      planCode: match.phase === 'strategy' ? null : f.planCode,
+      planBrain: match.phase === 'strategy' ? null : f.planBrain,
       ordersRejected: f.ordersRejected,
       codeNote: match.battle.brainNotes?.get(f.playerId) ?? null,
       planRules: match.phase === 'strategy' ? [] : f.planRules,
       // The rule that decided this robot's last action, if any.
-      activeRule: match.battle.ruleHits?.get(f.playerId) ?? null,
+      activeRule: match.battle.brainStates?.get(f.playerId) ?? match.battle.ruleHits?.get(f.playerId) ?? null,
     })),
   }
 }

@@ -61,21 +61,21 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
           <p className="prompt-text">“{strategyToPrompt(strategy, nameOf)}”</p>
           {myFighter?.planner === 'junie' && myFighter.planReason && (
             <p className="junie-status">
-              <Icon name="sparkle" size={16} /> <span>Junie's code: {myFighter.planReason}</span>
+              <Icon name="sparkle" size={16} /> <span>Junie's brain: {myFighter.planReason}</span>
             </p>
           )}
           {myFighter?.planner === 'rejected' && (
             <p className="orders-error">Junie rejected your orders: {myFighter.planReason}</p>
           )}
           {myFighter?.ordersRejected && (
-            <p className="orders-error">Junie rejected your orders: {myFighter.ordersRejected} Its code follows your blocks.</p>
+            <p className="orders-error">Junie rejected your orders: {myFighter.ordersRejected} Its brain follows your blocks.</p>
           )}
           {myFighter?.codeNote && <p className="code-note">Now: {myFighter.codeNote}</p>}
           {myFighter && myFighter.planRules.length > 0 && <RuleList rules={myFighter.planRules} active={myFighter.activeRule} />}
-          {myFighter?.planCode && (
+          {myFighter?.planBrain && (
             <details className="code-view">
-              <summary>See the code Junie wrote</summary>
-              <pre>{formatCode(myFighter.planCode)}</pre>
+              <summary>See the brain Junie designed</summary>
+              <pre>{myFighter.planBrain}</pre>
             </details>
           )}
         </section>
@@ -98,12 +98,6 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
       </section>
     </main>
   )
-}
-
-/** Junie often writes the code on one line; break it up a little so it can be read on a phone. */
-function formatCode(code: string): string {
-  if (code.includes('\n')) return code
-  return code.replace(/([;{}])(?!\s*[,)])/g, '$1\n').replace(/\n\s*\n/g, '\n')
 }
 
 /** Junie's rules for a robot, with the one that decided its last move highlighted. */

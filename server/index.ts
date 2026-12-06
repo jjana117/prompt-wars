@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url'
 import { Server } from 'socket.io'
 import type { ServerConfig } from '../shared/protocol.ts'
 import { channel, registerLobby, type GameServer } from './lobby.ts'
-import { initSandbox } from './fight/adapters/CodeSandbox.ts'
 import { findJunie, JuniePlanner } from './fight/adapters/JuniePlanner.ts'
 import { getLanAddress, getPublicUrl, setTunnelUrl } from './network.ts'
 import { QuizCoordinator } from './quiz/QuizCoordinator.ts'
@@ -75,12 +74,10 @@ const quizzes = new QuizCoordinator({
 
 // Junie turns each player's prompt into their robot's plan. Set JUNIE_ENABLED=false to always use the local rules.
 const junieCommand = process.env.JUNIE_ENABLED === 'false' ? null : findJunie()
-// The WebAssembly sandbox that runs the robot code Junie writes.
-if (junieCommand) await initSandbox()
 const junie = junieCommand ? new JuniePlanner({ command: junieCommand, timeoutMs: envInt('JUNIE_TIMEOUT_MS') }) : null
 console.log(
   junie
-    ? `[junie] Junie writes robot code from players' orders (${junieCommand})`
+    ? `[junie] Junie designs a state-machine brain for every robot (${junieCommand})`
     : '[junie] Junie CLI not found (or disabled): robots use the local planner. Set JUNIE_PATH to enable Junie.',
 )
 

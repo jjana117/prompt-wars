@@ -42,12 +42,12 @@ export interface PublicFighter {
   planner: 'local' | 'junie-pending' | 'junie' | 'rejected'
   /** Junie's short explanation of its plan (shared once the battle starts). */
   planReason: string | null
-  /** Junie's rules for this robot, as short descriptions (shared once the battle starts). */
+  /** The names of the states of Junie's brain for this robot (shared once the battle starts). */
   planRules: string[]
-  /** Index into planRules of the rule that decided the robot's last action, or null. */
+  /** Index into planRules of the brain's current state, or null. */
   activeRule: number | null
-  /** The code Junie wrote for this robot (shared once the battle starts). */
-  planCode: string | null
+  /** The brain (state machine as readable JSON) Junie designed for this robot (shared once the battle starts). */
+  planBrain: string | null
   /** Why Junie rejected the player's orders; the robot's code then follows the blocks alone. */
   ordersRejected: string | null
   /** What the robot's code said it was doing in the last beat, e.g. "Hiding behind the wall". */

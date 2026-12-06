@@ -43,8 +43,10 @@ export interface BattleState {
   readonly ruleHits?: ReadonlyMap<string, number>
   /** Robots driven by their own code (e.g. written by Junie), checked before rules and regular tactics. */
   readonly brains?: ReadonlyMap<string, RobotBrain>
-  /** The short note each robot's code gave with its last action. */
+  /** The short note each robot's brain gave with its last action. */
   readonly brainNotes?: ReadonlyMap<string, string>
+  /** The state each robot's brain was in during the last beat. */
+  readonly brainStates?: ReadonlyMap<string, number>
 }
 
 /** What a robot brain gets to look at each beat. */
@@ -57,12 +59,17 @@ export interface BrainView {
   readonly unusedShield: boolean
   /** The robot has to move this beat (same limits as the regular tactics). */
   readonly mustMove: boolean
+  /** What happened in the previous beat (e.g. who hit whom). */
+  readonly events: readonly CombatEvent[]
 }
 
-/** Something that picks a robot's action every beat, e.g. code written by Junie running in a sandbox. */
+/** Something that picks a robot's action every beat, e.g. a state machine written by Junie. */
 export interface RobotBrain {
-  /** A legal action (and an optional short note), or null to let the rules / regular tactics decide. */
-  decide(view: BrainView): { action: CombatAction; note: string | null } | null
+  /**
+   * The robot's action (null: let the rules / regular tactics decide this beat), an optional short note for the
+   * screens, and the brain's current state (if it has states).
+   */
+  decide(view: BrainView): { action: CombatAction | null; note: string | null; state?: number } | null
 }
 
 /** Drives this robot with a brain from the next beat on. */
@@ -149,6 +156,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
   const actions = new Map<string, CombatAction>()
   const ruleHits = new Map<string, number>()
   const brainNotes = new Map<string, string>()
+  const brainStates = new Map<string, number>()
   for (const robot of robots) {
     const plan = roundPlans.get(robot.id)
     if (!plan) continue
@@ -175,10 +183,12 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
       beat: state.beat,
       unusedShield: state.unusedShields.has(robot.id),
       mustMove,
+      events: state.events,
     })
-    if (thought) {
+    if (thought?.note) brainNotes.set(robot.id, thought.note)
+    if (thought?.state !== undefined) brainStates.set(robot.id, thought.state)
+    if (thought?.action) {
       actions.set(robot.id, thought.action)
-      if (thought.note) brainNotes.set(robot.id, thought.note)
       continue
     }
 
@@ -241,6 +251,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     roundPlans: complete ? null : roundPlans,
     ruleHits,
     brainNotes,
+    brainStates,
   }
 }
 

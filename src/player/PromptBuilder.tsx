@@ -92,17 +92,17 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
         <p className="prompt-text">“{prompt}”</p>
         {myFighter.planner === 'junie-pending' && (
           <p className="junie-status pending">
-            <span className="spinner spinner-small" /> Junie is writing code for your robot…
+            <span className="spinner spinner-small" /> Junie is designing your robot's brain…
           </p>
         )}
         {myFighter.planner === 'junie' && myFighter.ordersRejected && (
           <p className="orders-error">
-            Junie rejected your orders: {myFighter.ordersRejected} It wrote code from your blocks instead.
+            Junie rejected your orders: {myFighter.ordersRejected} It designed the brain from your blocks instead.
           </p>
         )}
         {myFighter.planner === 'junie' && (
           <p className="junie-status">
-            <Icon name="sparkle" size={18} /> Junie wrote code for your robot
+            <Icon name="sparkle" size={18} /> Junie designed your robot's brain
           </p>
         )}
         {myFighter.planner === 'rejected' && (
@@ -231,7 +231,9 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
           />
           {!ordersCheck.ok && <p className="orders-error">{ordersCheck.reason}</p>}
           <span className="orders-count hint">
-            {hasOrders ? 'Junie writes code for your robot from your choices and these orders' : 'Without orders, Junie writes code from your choices above'}
+            {hasOrders
+              ? "Junie designs your robot's brain from your choices and these orders"
+              : 'Without orders, Junie designs the brain from your choices above'}
             {' · '}
             {[...draft.customInstruction].length}/{MAX_CUSTOM_ORDERS}
           </span>
