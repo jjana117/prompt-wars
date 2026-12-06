@@ -1,4 +1,4 @@
-# Prompt Wars
+# JetBrains Prompt Wars
 
 A multiplayer party game: players build natural-language strategies on their phones, and Junie turns them into tactical robot battles. See [specs.md](specs.md) for the full game design.
 

@@ -1,8 +1,8 @@
-# Prompt Wars — Project Specification
+# JetBrains Prompt Wars — Project Specification
 
 ## 1. Project overview
 
-Prompt Wars is a fast-paced multiplayer party game that combines tactical robot battles, AI prompting, and interactive quizzes about JetBrains products.
+JetBrains Prompt Wars is a fast-paced multiplayer party game that combines tactical robot battles, AI prompting, and interactive quizzes about JetBrains products.
 
 The main idea is to allow players to control robots using natural-language strategies instead of directly controlling their movement or writing code. JetBrains Junie interprets the players' prompts and determines their robots' tactical actions.
 

@@ -15,7 +15,7 @@ export function HostLobbyScreen({ lobby, room }: { lobby: Lobby; room: RoomState
   return (
     <main className="host-screen">
       <header className="host-header">
-        <h1 className="logo logo-small">Prompt Wars</h1>
+        <h1 className="logo logo-small">JetBrains Prompt Wars</h1>
         <button
           className="btn btn-ghost btn-small"
           onClick={() => confirm('Close this room? All players will be disconnected.') && lobby.leaveRoom()}
