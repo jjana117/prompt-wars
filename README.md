@@ -4,7 +4,15 @@ A multiplayer party game: players build natural-language strategies on their pho
 
 **Stack:** React + TypeScript + Vite (client) · Node + Express + Socket.IO (server). The server runs directly with Node's built-in TypeScript support. There's no build step for the server.
 
-## Getting started
+## Host a game (one click)
+
+1. Install [Node.js](https://nodejs.org/) 22.18 or newer (once).
+2. Double-click **`Start Prompt Wars.bat`** (Windows) or **`Start Prompt Wars.command`** (macOS; on Linux run it from a terminal). From a terminal, `npm run host` does the same.
+3. A browser opens on the host screen with a new room and a QR code. Players scan it with their phones, **from any network**.
+
+Keep the window open while you play; close it to stop the game. No `.env` editing: the first start installs everything it needs, and every start builds the game if the code changed and opens a free [Cloudflare Quick Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) so phones can reach your computer (the tunnel tool downloads itself the first time). The tunnel address changes each start. If the tunnel can't open (e.g. no internet), players on the same Wi-Fi can still join.
+
+## Getting started (development)
 
 Requires Node **22.18+**.
 
@@ -19,6 +27,7 @@ Open http://localhost:5173 on a laptop (or TV) and click **Host on this screen**
 |---|---|
 | `npm run dev` | Game server (auto-restarts on change) + Vite dev server with hot reload |
 | `npm run build` | Type-checks everything and builds the client into `dist/` |
+| `npm run host` | One-click hosting: install/build if needed, start the server with a tunnel, open the host screen |
 | `npm start` | Production mode: one server on `PORT` that serves `dist/` and the game |
 | `npm test` | Server unit tests (`node --test`) |
 | `npm run lint` | ESLint |
@@ -28,20 +37,16 @@ Open http://localhost:5173 on a laptop (or TV) and click **Host on this screen**
 The server is the meeting point: every phone connects to it, and it relays messages between players. Players need to be able to reach that server:
 
 - **Same Wi-Fi:** works out of the box. Open the game via `localhost` on the host computer. The QR code automatically uses the computer's local-network IP. If it picks the wrong network adapter, set `LAN_HOST`.
-- **Different networks:** expose the dev server with a tunnel or deploy it. For a temporary Cloudflare tunnel, install `cloudflared` on the host computer, then:
-  1. Start `cloudflared tunnel --url http://localhost:5173` in a terminal and copy the HTTPS URL it prints.
-  2. Copy `.env.example` to `.env` and set `PUBLIC_URL` to that URL, for example `PUBLIC_URL=https://example.trycloudflare.com`.
-  3. Start `npm run dev`. Keep both the app and tunnel running, and share the room invite link with players.
-
-A Cloudflare Quick Tunnel URL is temporary and may change each time the tunnel is started. Update `PUBLIC_URL` to the new URL before starting the app again; restarting the app clears in-memory rooms. For a stable URL, use a named tunnel or deploy the app instead. The tunnel tool is installed separately from the project dependencies; see [Cloudflare's installation guide](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
+- **Different networks:** use the one-click start above (`npm run host`); it opens a tunnel and puts its address in the QR code. During development, set `PUBLIC_URL` in `.env` to your own tunnel or deployment address.
 
 Some public, school and office Wi-Fi networks stop devices from seeing each other. Use a tunnel there.
 
-Copy `.env.example` to `.env` for all options (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`, `STRATEGY_SECONDS`, `QUIZ_EVERY_BEATS`, `BEAT_MS`).
+Optional: copy `.env.example` to `.env` to change settings (`PORT`, `PUBLIC_URL`, `LAN_HOST`, `MIN_PLAYERS`, `MAX_PLAYERS`, `MAX_ROOMS`, `STRATEGY_SECONDS`, `QUIZ_EVERY_BEATS`, `BEAT_MS`).
 
 ## Project layout
 
 ```
+scripts/host.mjs   One-click start (`npm run host`, used by the "Start Prompt Wars" files)
 shared/            Code used by both server and client
   protocol.ts      Socket.IO event types, room/player/match shapes, validation helpers
   strategy.ts      Prompt Builder blocks, strategy validation, strategy → prompt sentence
@@ -55,7 +60,8 @@ server/
   fight/           Battle engine (domain rules, action selection, beat simulation) and arena maps
   lobby.ts         Socket.IO handlers: host screen, players, match phase timers, reconnects
   quiz/            Brain Boost quiz timing and socket handlers
-  network.ts       LAN IP detection and PUBLIC_URL handling
+  network.ts       LAN IP detection and the public address (PUBLIC_URL or the tunnel)
+  tunnel.ts        Cloudflare Quick Tunnel for `--tunnel` (downloads cloudflared on first use)
 src/
   lobby/           Home screen, mascot customizer, useLobby hook (all client state + actions)
   host/            Big screen: lobby (QR code + players) and match (Phaser arena, HP, phase, quiz banner, results)
