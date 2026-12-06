@@ -38,6 +38,16 @@ describe('match', () => {
     assert.equal(state.frame.robots.length, 2)
     assert.ok(state.fighters.every((f) => f.hp === f.maxHp && f.maxHp === 10))
     assert.ok(state.arenaRows.length > 0)
+    assert.ok(['Scrapyard', 'Ruins'].includes(state.arenaName))
+  })
+
+  it('fits the arena to the number of players', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f']
+    for (let players = 2; players <= 6; players++) {
+      const state = toPublicMatch(createMatch(ids.slice(0, players), 0, rules), 0, look)
+      const spots = new Set(state.frame.robots.map(({ position }) => `${position.x},${position.y}`))
+      assert.equal(spots.size, players)
+    }
   })
 
   it('locks strategies, builds the prompt and knows when everyone is ready', () => {

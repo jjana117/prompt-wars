@@ -5,7 +5,7 @@ import { buildJunieTask, parseJunieOutput, parseRule } from './fight/adapters/Ju
 import { evaluateRules, type TacticRule } from './fight/application/TacticRules.ts'
 import { Robot } from './fight/domain/Robot.ts'
 import { Arena } from './fight/domain/Arena.ts'
-import { SWITCHYARD } from './fight/maps.ts'
+import { pickMap } from './fight/maps.ts'
 import {
   applyJuniePlan,
   createMatch,
@@ -71,8 +71,8 @@ describe('Junie planner', () => {
       prompt: 'Play aggressively.',
       self: { id: 'm', name: 'Milica', hp: 10, position: { x: 3, y: 3 } },
       opponents,
-      arena: new Arena(SWITCHYARD),
-      arenaRows: SWITCHYARD.rows,
+      arena: new Arena(pickMap(3)),
+      arenaRows: pickMap(3).rows,
       maxHp: 10,
     })
     assert.match(task, /Play aggressively\./)
