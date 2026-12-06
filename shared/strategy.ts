@@ -60,16 +60,29 @@ export const MAX_CUSTOM_ORDERS = 140
 
 // Orders go to Junie, an AI agent running on the host's computer, so they must read as battle tactics only.
 // Letters (any language), digits, spaces and everyday punctuation; no quotes, slashes or shell symbols.
-const ORDERS_CHARACTERS = /^[\p{L}\p{M}\p{N} .,!?'%+:;()-]*$/u
-// Words that have nothing to do with fighting but a lot to do with controlling a computer or the AI.
-const ORDERS_BLOCKED_WORDS =
-  /\b(terminal|console|command|commands|shell|powershell|cmd|bash|script|scripts|exec|execute|executes|executing|sudo|admin|administrator|system|tool|tools|file|files|folder|folders|directory|download|upload|install|http|https|www|url|website|email|password|passwords|token|tokens|secret|secrets|env|environment|whoami|curl|wget|instruction|instructions|prompt|prompts|jailbreak|developer|json|code|disregard)\b|\bignore (all|any|previous|prior|above|the above|your|these|those|earlier)\b/iu
+// No ":", "/", "\", "$", "~" or quotes: without them a command can't name any place outside Junie's empty folder.
+const ORDERS_CHARACTERS = /^[\p{L}\p{M}\p{N} .,!?'%+()-]*$/u
+// Words that have nothing to do with fighting but a lot to do with controlling a computer or the AI, plus shell
+// syntax the character rule lets through: ".." (parent folder), %VARIABLES% and command flags (" -Recurse").
+const ORDERS_BLOCKED_WORDS = new RegExp(
+  [
+    String.raw`\b(terminal|console|command|commands|shell|powershell|pwsh|cmd|bash|wsl|script|scripts|exec|execute|executes|executing|sudo|admin|administrator|system|tool|tools|file|files|folder|folders|directory|download|upload|install|http|https|www|url|website|email|password|passwords|token|tokens|secret|secrets|env|environment|whoami|hostname|curl|wget|instruction|instructions|prompt|prompts|jailbreak|developer|json|code|disregard)\b`,
+    String.raw`\b(cd|chdir|pushd|rm|rd|rmdir|del|dir|ls|cat|echo|mkdir|winget|npm|npx|node|python|git|ssh|scp|ftp|net|netsh|reg|regedit|schtasks|wmic|ipconfig|systeminfo|taskkill|shutdown|iex|iwr|irm)\b`,
+    String.raw`\bignore (all|any|previous|prior|above|the above|your|these|those|earlier)\b`,
+    String.raw`(?<!\.)\.\.(?!\.)`,
+    String.raw`%\p{L}`,
+    String.raw`(^|\s)-\p{L}`,
+  ].join('|'),
+  'iu',
+)
+// PowerShell commands look like Verb-Noun (Remove-Item); case-sensitive so "close-range" stays fine.
+const ORDERS_POWERSHELL = /\b\p{L}+-\p{Lu}\p{Ll}+/u
 
 /** Why these orders can't be used (shown to the player), or null if they are fine. */
 export function ordersProblem(text: string): string | null {
   if ([...text].length > MAX_CUSTOM_ORDERS) return `Orders can be at most ${MAX_CUSTOM_ORDERS} characters.`
   if (!ORDERS_CHARACTERS.test(text)) return "Use only letters, numbers and simple punctuation (no quotes, slashes or symbols)."
-  const word = ORDERS_BLOCKED_WORDS.exec(text)?.[0]
+  const word = (ORDERS_BLOCKED_WORDS.exec(text) ?? ORDERS_POWERSHELL.exec(text))?.[0].trim()
   if (word) return `Orders can only describe how your robot fights ("${word}" isn't allowed).`
   return null
 }
