@@ -23,9 +23,16 @@ export function getLanAddress(): string | null {
   return candidates[0]?.address ?? null
 }
 
-/** PUBLIC_URL without a trailing slash, or null if unset/invalid. */
+/** Address of the tunnel the server opened itself (see server/tunnel.ts), used when PUBLIC_URL isn't set. */
+let tunnelUrl: string | null = null
+
+export function setTunnelUrl(url: string | null) {
+  tunnelUrl = url
+}
+
+/** The address players on other networks should use: PUBLIC_URL, else the tunnel, without a trailing slash. */
 export function getPublicUrl(): string | null {
-  const raw = process.env.PUBLIC_URL?.trim()
+  const raw = process.env.PUBLIC_URL?.trim() || tunnelUrl
   if (!raw) return null
   try {
     const url = new URL(raw)

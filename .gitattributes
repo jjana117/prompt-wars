@@ -1,0 +1,3 @@
+# The one-click launchers need native line endings to run.
+*.bat text eol=crlf
+*.command text eol=lf

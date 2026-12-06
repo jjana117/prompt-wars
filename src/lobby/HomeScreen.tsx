@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { NICKNAME_MAX_LENGTH, ROOM_CODE_LENGTH, normalizeRoomCode, sanitizeNickname } from '../../shared/protocol.ts'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { loadProfile } from '../net/storage.ts'
@@ -29,6 +29,14 @@ export function HomeScreen({ lobby, inviteCode, onJoined }: Props) {
   const host = async () => {
     if (await lobby.hostGame()) onJoined()
   }
+
+  // `npm run host` (the one-click start) opens /?host: create the room right away.
+  const autoHost = useRef(new URLSearchParams(location.search).has('host'))
+  useEffect(() => {
+    if (!autoHost.current || !lobby.connected) return
+    autoHost.current = false
+    void host()
+  })
 
   return (
     <main className="screen home">
