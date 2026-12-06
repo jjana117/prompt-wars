@@ -1,5 +1,6 @@
 import { sanitizeNickname, type SessionInfo } from '../../shared/protocol.ts'
 import { DEFAULT_LOOK, isRobotLook, type RobotLook } from '../../shared/robots.ts'
+import type { WeaponId } from '../../server/fight/domain/combatRules.ts'
 import { isStrategy, type Strategy } from '../../shared/strategy.ts'
 
 // Per-tab, so several tabs on one computer can play as different players while testing.
@@ -37,9 +38,19 @@ export function loadSession(): SessionInfo | null {
 const STRATEGY_KEY = 'promptWars.strategy'
 
 export function loadStrategy(): Strategy | null {
-  const s = read(sessionStorage, STRATEGY_KEY) as Strategy | null
+  const saved = read(sessionStorage, STRATEGY_KEY) as (Omit<Strategy, 'preferredWeapon'> & {
+    preferredWeapon: WeaponId | 'bomb' | 'laser' | 'sniper'
+  }) | null
+  if (!saved) return null
+  const { preferredWeapon } = saved
+  const strategy: Strategy = {
+    ...saved,
+    preferredWeapon: preferredWeapon === 'bomb' ? 'pan'
+      : preferredWeapon === 'laser' ? 'slingshot'
+        : preferredWeapon === 'sniper' ? 'paper-plane' : preferredWeapon,
+  }
   // The "specific player" target is checked against the current opponents by the prompt builder.
-  return s && isStrategy({ ...s, target: { kind: 'closest' } }, []) ? s : null
+  return isStrategy({ ...strategy, target: { kind: 'closest' } }, []) ? strategy : null
 }
 
 export function saveStrategy(strategy: Strategy): void {

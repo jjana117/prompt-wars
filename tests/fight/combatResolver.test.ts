@@ -61,12 +61,12 @@ test('walls block ranged attacks and shots through wall corners', () => {
   const left = Robot.spawn('left', leftSpawn)
   const right = Robot.spawn('right', rightSpawn)
   const result = resolve([left, right], {
-    left: { type: 'attack', targetId: 'right', weapon: 'laser' },
+    left: { type: 'attack', targetId: 'right', weapon: 'slingshot' },
   })
 
   assert.equal(result.robots[1].hp, 10)
   assert.deepEqual(result.events, [
-    { type: 'attack', robotId: 'left', targetId: 'right', weapon: 'laser', outcome: 'blocked' },
+    { type: 'attack', robotId: 'left', targetId: 'right', weapon: 'slingshot', outcome: 'blocked' },
   ])
   const aboveWall = { x: 3, y: 0 }
   assert.equal(arena.hasLineOfSight(leftSpawn, aboveWall), false)
@@ -78,7 +78,7 @@ test('attacks use the target position after movement', () => {
   const left = Robot.spawn('left', { x: 0, y: 0 })
   const right = Robot.spawn('right', { x: 3, y: 0 })
   const result = resolve([left, right], {
-    left: { type: 'attack', targetId: 'right', weapon: 'laser' },
+    left: { type: 'attack', targetId: 'right', weapon: 'slingshot' },
     right: { type: 'move', to: { x: 4, y: 0 } },
   })
 
@@ -86,27 +86,26 @@ test('attacks use the target position after movement', () => {
   assert.equal(result.robots[1].hp, 10)
   assert.deepEqual(result.events.map((event) => event.type), ['moved', 'attack'])
   assert.deepEqual(result.events[1], {
-    type: 'attack', robotId: 'left', targetId: 'right', weapon: 'laser', outcome: 'out-of-range',
+    type: 'attack', robotId: 'left', targetId: 'right', weapon: 'slingshot', outcome: 'out-of-range',
   })
 })
 
 test('weapon damage applies at its range limit and misses one tile beyond it', () => {
   const attacker = Robot.spawn('attacker', { x: 0, y: 0 })
   const cases = [
-    { weapon: 'bomb', range: 2, damage: 3 },
-    { weapon: 'laser', range: 3, damage: 2 },
-    { weapon: 'sniper', range: 5, damage: 2 },
+    { weapon: 'pan', range: 1, damage: 3 },
+    { weapon: 'slingshot', range: 3, damage: 2 },
+    { weapon: 'paper-plane', range: 5, damage: 1 },
   ] as const
 
   for (const { weapon, range, damage } of cases) {
     const target = Robot.spawn('target', { x: range, y: 0 })
     const actions = { attacker: { type: 'attack', targetId: 'target', weapon } } as const
-    const prepared = weapon === 'sniper' ? resolve([attacker, target], actions).robots[0] : attacker
-    const result = resolve([prepared, target], actions)
+    const result = resolve([attacker, target], actions)
     assert.equal(result.robots[1].hp, target.hp - damage, weapon)
 
     const distantTarget = target.moveTo({ x: range + 1, y: 0 })
-    const miss = resolve([prepared, distantTarget], actions)
+    const miss = resolve([attacker, distantTarget], actions)
     assert.equal(miss.robots[1].hp, distantTarget.hp, weapon)
     assert.deepEqual(miss.events, [
       { type: 'attack', robotId: 'attacker', targetId: 'target', weapon, outcome: 'out-of-range' },
@@ -122,7 +121,7 @@ test('a gap blocks walking and allows a clear shot across it', () => {
   const gap = { x: 1, y: 0 }
   const actions = new Map<string, CombatAction>([
     ['left', { type: 'move', to: gap }],
-    ['right', { type: 'attack', targetId: 'left', weapon: 'laser' }],
+    ['right', { type: 'attack', targetId: 'left', weapon: 'slingshot' }],
   ])
   const result = resolver.resolve(brokenDeck, [left, right], actions)
 
@@ -130,68 +129,44 @@ test('a gap blocks walking and allows a clear shot across it', () => {
   assert.equal(result.robots[0].hp, 8)
   assert.deepEqual(result.events.slice(0, 2), [
     { type: 'move-blocked', robotId: 'left', to: gap, reason: 'invalid-step' },
-    { type: 'attack', robotId: 'right', targetId: 'left', weapon: 'laser', outcome: 'hit' },
+    { type: 'attack', robotId: 'right', targetId: 'left', weapon: 'slingshot', outcome: 'hit' },
   ])
 })
 
 test('diagonal neighbors are two tiles apart for weapon range', () => {
   const attacker = Robot.spawn('attacker', { x: 0, y: 0 })
   const target = Robot.spawn('target', { x: 1, y: 1 })
-  const bomb = resolve([attacker, target], { attacker: { type: 'attack', targetId: 'target', weapon: 'bomb' } })
-  const laser = resolve([attacker, target], { attacker: { type: 'attack', targetId: 'target', weapon: 'laser' } })
+  const pan = resolve([attacker, target], { attacker: { type: 'attack', targetId: 'target', weapon: 'pan' } })
+  const slingshot = resolve([attacker, target], { attacker: { type: 'attack', targetId: 'target', weapon: 'slingshot' } })
 
-  assert.equal(bomb.robots[1].hp, target.hp - 3)
-  assert.equal(laser.robots[1].hp, target.hp - 2)
+  assert.equal(pan.robots[1].hp, target.hp)
+  assert.equal(slingshot.robots[1].hp, target.hp - 2)
 })
 
-test('a bomb lobs over a wall and damages the chosen tile and its neighbors after movement', () => {
-  const covered = new Arena({ rows: ['.#..', '....'], spawnPositions: [] })
+test('a paper airplane glides to the starting tile and misses a moving target', () => {
   const attacker = Robot.spawn('attacker', { x: 0, y: 0 })
   const target = Robot.spawn('target', { x: 2, y: 0 })
-  const neighbor = Robot.spawn('neighbor', { x: 2, y: 1 })
-  const result = resolver.resolve(covered, [attacker, target, neighbor], new Map<string, CombatAction>([
-    ['attacker', { type: 'attack', targetId: 'target', weapon: 'bomb' }],
-    ['target', { type: 'move', to: { x: 3, y: 0 } }],
-  ]))
+  const startingTile = target.position
+  const result = resolve([attacker, target], {
+    attacker: { type: 'attack', targetId: 'target', weapon: 'paper-plane' },
+    target: { type: 'move', to: { x: 3, y: 0 } },
+  })
 
-  assert.deepEqual(result.robots.map((robot) => robot.hp), [10, 9, 9])
+  assert.deepEqual(result.robots.map((robot) => robot.hp), [10, 10])
   assert.deepEqual(result.events[1], {
-    type: 'attack', robotId: 'attacker', targetId: 'target', weapon: 'bomb', impact: target.position, outcome: 'hit',
+    type: 'attack', robotId: 'attacker', targetId: 'target', weapon: 'paper-plane', impact: startingTile, outcome: 'miss',
   })
 })
 
-test('laser pierces a robot in the lane and leaves robots beyond the target and off the lane alone', () => {
+test('slingshot damage applies only to the target', () => {
   const attacker = Robot.spawn('attacker', { x: 0, y: 0 })
   const intermediate = Robot.spawn('intermediate', { x: 1, y: 0 })
   const target = Robot.spawn('target', { x: 3, y: 0 })
-  const beyond = Robot.spawn('beyond', { x: 4, y: 0 })
-  const offLane = Robot.spawn('off-lane', { x: 2, y: 1 })
-  const result = resolve([attacker, intermediate, target, beyond, offLane], {
-    attacker: { type: 'attack', targetId: 'target', weapon: 'laser' },
+  const result = resolve([attacker, intermediate, target], {
+    attacker: { type: 'attack', targetId: 'target', weapon: 'slingshot' },
   })
 
-  assert.deepEqual(result.robots.map((robot) => robot.hp), [10, 8, 8, 10, 10])
-  assert.deepEqual(result.events[0], {
-    type: 'attack', robotId: 'attacker', targetId: 'target', weapon: 'laser', piercedIds: ['intermediate'], outcome: 'hit',
-  })
-})
-
-test('sniper must aim at the same target on consecutive beats to fire', () => {
-  const attacker = Robot.spawn('attacker', { x: 0, y: 0 })
-  const target = Robot.spawn('target', { x: 5, y: 0 })
-  const other = Robot.spawn('other', { x: 4, y: 0 })
-  const aim = resolve([attacker, target, other], { attacker: { type: 'attack', targetId: 'target', weapon: 'sniper' } })
-  assert.equal(aim.robots[0].aimedAt, 'target')
-  assert.equal(aim.robots[1].hp, 10)
-  assert.deepEqual(aim.events, [{ type: 'attack', robotId: 'attacker', targetId: 'target', weapon: 'sniper', outcome: 'charging' }])
-
-  const switchTarget = resolve(aim.robots, { attacker: { type: 'attack', targetId: 'other', weapon: 'sniper' } })
-  assert.equal(switchTarget.robots[0].aimedAt, 'other')
-  assert.equal(switchTarget.robots[2].hp, 10)
-  const shot = resolve(switchTarget.robots, { attacker: { type: 'attack', targetId: 'other', weapon: 'sniper' } })
-  assert.equal(shot.robots[0].aimedAt, null)
-  assert.equal(shot.robots[2].hp, 8)
-  assert.equal(resolve(aim.robots, {}).robots[0].aimedAt, null)
+  assert.deepEqual(result.robots.map((robot) => robot.hp), [10, 10, 8])
 })
 
 test('shield reduces combined damage once and lets at least one damage through', () => {
@@ -199,21 +174,21 @@ test('shield reduces combined damage once and lets at least one damage through',
   const middle = Robot.spawn('middle', { x: 2, y: 0 })
   const right = Robot.spawn('right', { x: 3, y: 0 })
   const combined = resolve([left, middle, right], {
-    left: { type: 'attack', targetId: 'middle', weapon: 'bomb' },
+    left: { type: 'attack', targetId: 'middle', weapon: 'pan' },
     middle: { type: 'shield' },
-    right: { type: 'attack', targetId: 'middle', weapon: 'bomb' },
+    right: { type: 'attack', targetId: 'middle', weapon: 'pan' },
   })
 
   assert.equal(combined.robots[1].hp, 6)
-  assert.equal(combined.robots[0].hp, 8)
-  assert.equal(combined.robots[2].hp, 8)
+  assert.equal(combined.robots[0].hp, 10)
+  assert.equal(combined.robots[2].hp, 10)
   assert.deepEqual(combined.events[0], { type: 'shielded', robotId: 'middle' })
   assert.deepEqual(combined.events.find((event) => event.type === 'damaged' && event.robotId === 'middle'), {
     type: 'damaged', robotId: 'middle', amount: 4, hp: 6,
   })
 
   const singleHit = resolve([left, middle], {
-    left: { type: 'attack', targetId: 'middle', weapon: 'laser' },
+    left: { type: 'attack', targetId: 'middle', weapon: 'slingshot' },
     middle: { type: 'shield' },
   })
   assert.equal(singleHit.robots[1].hp, 9)
@@ -223,8 +198,8 @@ test('both robots can land a knockout in the same beat', () => {
   const left = Robot.spawn('left', { x: 0, y: 0 }).takeDamage(7)
   const right = Robot.spawn('right', { x: 1, y: 0 }).takeDamage(7)
   const actions = {
-    left: { type: 'attack', targetId: 'right', weapon: 'bomb' },
-    right: { type: 'attack', targetId: 'left', weapon: 'bomb' },
+    left: { type: 'attack', targetId: 'right', weapon: 'pan' },
+    right: { type: 'attack', targetId: 'left', weapon: 'pan' },
   } as const
   const result = resolve([left, right], actions)
 

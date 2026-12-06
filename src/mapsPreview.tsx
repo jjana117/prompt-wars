@@ -6,6 +6,7 @@ import { MAPS, type BattleMap } from '../server/fight/maps.ts'
 import { PALETTES, randomLook } from '../shared/robots.ts'
 import { robotDataUrl } from '../shared/robotSvg.ts'
 import { BattleCanvas } from './fight/BattleCanvas.tsx'
+import { arenaSurfaceStyle } from './fight/arenaTheme.ts'
 import type { BattleFrame } from './fight/battleView.ts'
 import { gameSeconds, RULES, simulationFrame, startSimulation, stepSimulation } from './simulation.ts'
 
@@ -25,8 +26,7 @@ function frameFor(spawns: readonly { x: number; y: number }[]): BattleFrame {
       position,
       hp: 10,
       maxHp: 10,
-      aimedAt: null,
-      preferredWeapon: 'laser',
+      preferredWeapon: 'slingshot',
       lastWeapon: undefined,
       portrait: robotDataUrl({ ...randomLook(), palette: PALETTES[i].id }),
     })),
@@ -39,7 +39,7 @@ export function Gallery() {
     <main style={{ padding: 24, display: 'grid', gap: 32 }}>
       {MAPS.filter((map) => !only || map.name === only).flatMap((map) =>
         Object.entries(map.spawns).map(([players, spawns]) => (
-          <section key={`${map.name}-${players}`} className="arena-surface" style={{ borderRadius: 16, padding: 12, width: 900 }}>
+          <section key={`${map.name}-${players}`} className="arena-surface" style={{ ...arenaSurfaceStyle(map.name), borderRadius: 16, padding: 12, width: 900 }}>
             <h2 style={{ margin: '4px 8px', display: 'flex', justifyContent: 'space-between' }}>
               <span>
                 {map.name} · {players} players
@@ -48,7 +48,7 @@ export function Gallery() {
                 ▶ Watch a game
               </a>
             </h2>
-            <BattleCanvas rows={map.rows} frame={frameFor(spawns!)} />
+            <BattleCanvas rows={map.rows} mapName={map.name} frame={frameFor(spawns!)} />
           </section>
         )),
       )}
@@ -98,14 +98,14 @@ function Game({ map, players, onNewGame }: { map: BattleMap; players: number; on
 
   return (
     <main style={{ padding: 24, display: 'grid', gridTemplateColumns: '900px 380px', gap: 24, alignItems: 'start' }}>
-      <section className="arena-surface" style={{ borderRadius: 16, padding: 12 }}>
+      <section className="arena-surface" style={{ ...arenaSurfaceStyle(map.name), borderRadius: 16, padding: 12 }}>
         <h2 style={{ margin: '4px 8px', display: 'flex', justifyContent: 'space-between' }}>
           <span>
             {map.name} · {players} players
           </span>
           <span className="mono">{status}</span>
         </h2>
-        <BattleCanvas rows={map.rows} frame={frame} />
+        <BattleCanvas rows={map.rows} mapName={map.name} frame={frame} />
       </section>
       <aside className="card" style={{ display: 'grid', gap: 12 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

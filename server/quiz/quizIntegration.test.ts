@@ -5,6 +5,7 @@ import { io as createClient, type Socket } from 'socket.io-client'
 import { Server } from 'socket.io'
 import type { ClientToServerEvents, RoomState, ServerToClientEvents } from '../../shared/protocol.ts'
 import type { PublicQuizRoundState } from '../../shared/quiz.ts'
+import { QUIZ_QUESTIONS } from '../../shared/quizQuestions.ts'
 import { DEFAULT_LOOK } from '../../shared/robots.ts'
 import { DEFAULT_STRATEGY } from '../../shared/strategy.ts'
 import { channel, registerLobby, type GameServer } from '../lobby.ts'
@@ -55,6 +56,8 @@ test('host screen + two phones: start, lock strategies, battle pauses for a shar
     },
     intervalMs: 50,
     answerWindowMs: 3_000,
+    chooseQuestion: () => QUIZ_QUESTIONS[0],
+    randomIndex: () => 0,
     resultDisplayMs: 300,
   })
   registerQuizHandlers(io, rooms, quizzes)
@@ -110,9 +113,11 @@ test('host screen + two phones: start, lock strategies, battle pauses for a shar
     assert.equal('correctChoiceId' in firstActive.question, false)
 
     const completedStates = [one, two].map((client) => waitFor(client, 'quiz:state', quizIs('completed')))
-    const answer = { roundId: firstActive.roundId, choiceId: firstActive.question.choices[0].id }
-    assert.ok((await one.timeout(2_000).emitWithAck('quiz:answer', answer)).ok)
-    assert.ok((await two.timeout(2_000).emitWithAck('quiz:answer', answer)).ok)
+    const choiceIds = firstActive.question.choices.map(({ id }) => id)
+    assert.deepEqual(choiceIds, ['swift', 'ruby', 'dart', 'kotlin'])
+    const roundId = firstActive.roundId
+    assert.ok((await one.timeout(2_000).emitWithAck('quiz:answer', { roundId, choiceId: choiceIds[3] })).ok)
+    assert.ok((await two.timeout(2_000).emitWithAck('quiz:answer', { roundId, choiceId: choiceIds[0] })).ok)
     const [firstCompleted, secondCompleted] = await Promise.all(completedStates)
     assert.deepEqual(firstCompleted, secondCompleted)
     if (firstCompleted?.status !== 'completed') assert.fail('Expected a completed quiz result.')
@@ -120,10 +125,10 @@ test('host screen + two phones: start, lock strategies, battle pauses for a shar
 
     const room = rooms.getRoom(roomCode)
     const playerOne = [...room!.players.values()][0]
-    if (firstCompleted.result.firstCorrectPlayerId) {
-      assert.equal(firstCompleted.result.firstCorrectPlayerId, playerOne.id)
-      assert.deepEqual(room!.match!.lastReward, { roundId: firstCompleted.roundId, playerId: playerOne.id, hp: 2 })
-    }
+    assert.equal(firstCompleted.result.correctChoiceId, 'kotlin')
+    assert.equal(firstCompleted.result.firstCorrectPlayerId, playerOne.id)
+    assert.deepEqual(firstCompleted.question.choices, firstActive.question.choices)
+    assert.deepEqual(room!.match!.lastReward, { roundId, playerId: playerOne.id, hp: 2 })
 
     // After the result, the battle resumes and plays more beats.
     await waitFor(host, 'room:state', (state: RoomState) => !state.match?.pausedForQuiz && (state.match?.frame.beat ?? 0) > 2)

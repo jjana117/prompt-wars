@@ -90,7 +90,7 @@ const MARKET: BattleMap = {
   },
 }
 
-/** Parked wagons split the yard into long lanes, good for snipers, with gaps between the tracks. */
+/** Parked wagons split the yard into long lanes, good for long-range attacks, with gaps between the tracks. */
 const TRAIN_YARD: BattleMap = {
   name: 'Train Yard',
   rows: [

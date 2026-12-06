@@ -144,7 +144,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
           defaultTarget: plan.target,
           defaultWeapon: plan.preferredWeapon,
           // Rules follow the same movement limits as the regular tactics (no endless attacks from one tile).
-          mustMove: mustReposition(robot, plan, movementContext),
+          mustMove: mustReposition(movementContext),
         })
       : null
     if (decision) {
@@ -170,7 +170,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     if (event.type === 'damaged' || event.type === 'moved' || (event.type === 'attack' && event.outcome === 'hit')) {
       unusedShields.delete(event.robotId)
     }
-    if (event.type === 'attack' && event.outcome !== 'charging' && event.outcome !== 'invalid-target') {
+    if (event.type === 'attack' && event.outcome !== 'invalid-target') {
       lastWeapons.set(event.robotId, event.weapon)
     }
     if (event.type === 'moved') {

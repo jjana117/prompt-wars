@@ -31,7 +31,7 @@ const junieOutput = (answer: object | string) =>
   JSON.stringify({ sessionId: 's', result: typeof answer === 'string' ? answer : JSON.stringify(answer), changes: [] })
 const goodAnswer = {
   approach: 'take-shot',
-  preferredWeapon: 'sniper',
+  preferredWeapon: 'paper-plane',
   target: 'Jana',
   lowHealth: 'seek-cover',
   positioning: ['keep-distance', 'use-cover', 'dodge'],
@@ -44,7 +44,7 @@ describe('Junie planner', () => {
     assert.deepEqual(result, {
       plan: {
         approach: 'take-shot',
-        preferredWeapon: 'sniper',
+        preferredWeapon: 'paper-plane',
         target: { kind: 'specific', robotId: 'j' },
         lowHealth: 'seek-cover',
         positioning: ['keep-distance', 'use-cover'],
@@ -100,21 +100,21 @@ describe('match with Junie', () => {
 
   it("fights with Junie's plan and shares Junie's reason once the battle starts", () => {
     const match = createMatch(['a', 'b'], 0, rules)
-    lockStrategy(match, 'a', { ...DEFAULT_STRATEGY, preferredWeapon: 'laser' }, nameOf)
+    lockStrategy(match, 'a', { ...DEFAULT_STRATEGY, preferredWeapon: 'slingshot' }, nameOf)
     markPlanPending(match, 'a')
     applyJuniePlan(match, 'a', {
-      plan: { approach: 'pursue', preferredWeapon: 'bomb', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] },
+      plan: { approach: 'pursue', preferredWeapon: 'pan', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] },
       rules: [],
-      reason: 'Charge in with bombs.',
+      reason: 'Close in for a pan slap.',
     })
     assert.equal(toPublicMatch(match, 0, look).fighters[0].planReason, null, 'hidden while prompting')
     startBattle(match, 0, rules, nameOf)
     playBeat(match, rules)
-    assert.equal(match.battle.roundPlans?.get('a')?.preferredWeapon, 'bomb', "Junie's plan overrides the strategy's laser")
-    assert.equal(match.battle.roundPlans?.get('b')?.preferredWeapon, 'laser', 'the other robot uses the local planner')
+    assert.equal(match.battle.roundPlans?.get('a')?.preferredWeapon, 'pan', "Junie's plan overrides the strategy's slingshot")
+    assert.equal(match.battle.roundPlans?.get('b')?.preferredWeapon, 'slingshot', 'the other robot uses the local planner')
     const fighter = toPublicMatch(match, 0, look).fighters[0]
     assert.equal(fighter.planner, 'junie')
-    assert.equal(fighter.planReason, 'Charge in with bombs.')
+    assert.equal(fighter.planReason, 'Close in for a pan slap.')
   })
 
   it('falls back to the local planner for plans still pending when the battle starts', () => {
@@ -123,7 +123,7 @@ describe('match with Junie', () => {
     markPlanPending(match, 'a')
     startBattle(match, 0, rules, nameOf)
     assert.equal(match.fighters.get('a')!.planner, 'local')
-    applyJuniePlan(match, 'a', { plan: { approach: 'vary', preferredWeapon: 'bomb', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] }, rules: [], reason: 'late' })
+    applyJuniePlan(match, 'a', { plan: { approach: 'vary', preferredWeapon: 'pan', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] }, rules: [], reason: 'late' })
     assert.equal(match.fighters.get('a')!.planner, 'local', 'a late answer is ignored')
   })
 })
@@ -134,7 +134,7 @@ describe('tactic rules', () => {
       ...goodAnswer,
       rules: [
         { if: { myHpAtMost: 4 }, then: 'take-cover', label: 'Low HP: hide' },
-        { if: { targetHpAtMost: 3, enemyWithin: 2 }, then: 'attack', weapon: 'bomb', target: 'Ivan', label: 'Bomb Ivan when weak' },
+        { if: { targetHpAtMost: 3, targetWithin: 1 }, then: 'attack', weapon: 'pan', target: 'Ivan', label: 'Slap Ivan when weak' },
         { if: { myHpAtMost: 99 }, then: 'retreat' }, // out of range
         { if: { sunny: true }, then: 'hold' }, // unknown condition
         { if: {}, then: 'dance' }, // unknown action
@@ -143,9 +143,9 @@ describe('tactic rules', () => {
     const result = parseJunieOutput(junieOutput(answer), opponents)!
     assert.equal(result.rules.length, 2)
     assert.deepEqual(result.rules[1], {
-      when: { targetHpAtMost: 3, enemyWithin: 2 },
-      do: { type: 'attack', weapon: 'bomb', target: { kind: 'specific', robotId: 'i' } },
-      label: 'Bomb Ivan when weak',
+      when: { targetHpAtMost: 3, targetWithin: 1 },
+      do: { type: 'attack', weapon: 'pan', target: { kind: 'specific', robotId: 'i' } },
+      label: 'Slap Ivan when weak',
     })
     assert.equal(parseRule({ then: 'shield' }, opponents)?.label, 'shield', 'missing label falls back to the action')
   })
@@ -153,7 +153,7 @@ describe('tactic rules', () => {
   // A 7×5 open arena with one wall at (3,2).
   const arena = new Arena({ rows: ['.......', '.......', '...#...', '.......', '.......'], spawnPositions: [{ x: 0, y: 2 }, { x: 6, y: 2 }] })
   const at = (id: string, x: number, y: number, hp = 10) => Robot.spawn(id, { x, y }).takeDamage(10 - hp)
-  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const }
+  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const }
   const decide = (robots: Robot[], rules: TacticRule[], extra = {}) => evaluateRules(arena, robots, robots[0], rules, { ...context, ...extra })
   const rule = (when: TacticRule['when'], action: TacticRule['do']): TacticRule => ({ when, do: action, label: action.type })
 
@@ -168,21 +168,20 @@ describe('tactic rules', () => {
 
   it('skips attacks that are out of range and falls through', () => {
     const robots = [at('me', 0, 0), at('foe', 6, 4)]
-    const rules = [rule({}, { type: 'attack', weapon: 'bomb' }), rule({}, { type: 'approach' })]
+    const rules = [rule({}, { type: 'attack', weapon: 'pan' }), rule({}, { type: 'approach' })]
     assert.equal(decide(robots, rules)?.ruleIndex, 1)
-    const close = [at('me', 0, 0), at('foe', 1, 1)]
-    assert.deepEqual(decide(close, rules)?.action, { type: 'attack', targetId: 'foe', weapon: 'bomb' })
+    const close = [at('me', 0, 0), at('foe', 1, 0)]
+    assert.deepEqual(decide(close, rules)?.action, { type: 'attack', targetId: 'foe', weapon: 'pan' })
   })
 
-  it('takes cover behind walls and respects beat windows and sniper locks', () => {
+  it('takes cover behind walls and respects beat windows and shield limits', () => {
     const robots = [at('me', 2, 1), at('foe', 6, 2)]
     const cover = decide(robots, [rule({}, { type: 'take-cover' })])
     assert.equal(cover?.action.type, 'move')
     assert.equal(decide(robots, [rule({ fromBeat: 3 }, { type: 'hold' })]), null)
     assert.equal(decide(robots, [rule({ fromBeat: 3 }, { type: 'hold' })], { beat: 2 })?.action.type, 'wait')
-    const aimed = [at('me', 2, 1), Robot.spawn('foe', { x: 6, y: 2 }).withAim('me')]
-    assert.equal(decide(aimed, [rule({ lockedOn: true }, { type: 'shield' })])?.action.type, 'shield')
-    assert.equal(decide(aimed, [rule({ lockedOn: true }, { type: 'shield' })], { unusedShield: true }), null)
+    assert.equal(decide(robots, [rule({}, { type: 'shield' })])?.action.type, 'shield')
+    assert.equal(decide(robots, [rule({}, { type: 'shield' })], { unusedShield: true }), null)
   })
 
   it('makes the battle follow the rules and reports which rule fired', () => {
@@ -190,7 +189,7 @@ describe('tactic rules', () => {
     lockStrategy(match, 'a', DEFAULT_STRATEGY, () => undefined)
     markPlanPending(match, 'a')
     applyJuniePlan(match, 'a', {
-      plan: { approach: 'pursue', preferredWeapon: 'laser', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] },
+      plan: { approach: 'pursue', preferredWeapon: 'slingshot', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] },
       rules: [rule({}, { type: 'hold' })],
       reason: 'Stay put.',
     })
@@ -215,10 +214,10 @@ describe('prompting window', () => {
   it("locks in each player's current selection when time runs out", () => {
     const match = createMatch(['a', 'b', 'c'], 0, rules_)
     lockStrategy(match, 'a', DEFAULT_STRATEGY, nameOf)
-    saveDraft(match, 'b', { ...DEFAULT_STRATEGY, preferredWeapon: 'bomb', customInstruction: 'rush them' })
+    saveDraft(match, 'b', { ...DEFAULT_STRATEGY, preferredWeapon: 'pan', customInstruction: 'rush them' })
     saveDraft(match, 'b', { ...DEFAULT_STRATEGY, preferredWeapon: 'nuke' }) // invalid drafts are ignored
     assert.deepEqual(lockDrafts(match, nameOf), ['b'])
-    assert.equal(match.fighters.get('b')!.strategy!.preferredWeapon, 'bomb')
+    assert.equal(match.fighters.get('b')!.strategy!.preferredWeapon, 'pan')
     assert.equal(match.fighters.get('b')!.strategyLocked, true)
     assert.equal(match.fighters.get('c')!.strategyLocked, false, 'no draft: gets the default when the battle starts')
   })
@@ -236,7 +235,7 @@ describe('extended tactic rules', () => {
   // 7×5 arena with a wall at (3,2).
   const arena = new Arena({ rows: ['.......', '.......', '...#...', '.......', '.......'], spawnPositions: [{ x: 0, y: 2 }, { x: 6, y: 2 }] })
   const at = (id: string, x: number, y: number, hp = 10) => Robot.spawn(id, { x, y }).takeDamage(10 - hp)
-  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const }
+  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const }
   const decide = (robots: Robot[], rule: TacticRule) => evaluateRules(arena, robots, robots[0], [rule], context)
   const hold = (when: TacticRule['when']): TacticRule => ({ when, do: { type: 'hold' }, label: 'hold' })
 
@@ -278,9 +277,9 @@ describe('extended tactic rules', () => {
 
 describe('rules follow the same movement limits as everyone else', () => {
   const open = new Arena({ rows: ['.......', '.......', '.......', '.......', '.......'], spawnPositions: [{ x: 1, y: 2 }, { x: 3, y: 2 }] })
-  const attackRule: TacticRule = { when: {}, do: { type: 'attack', weapon: 'laser' }, label: 'Always shoot' }
+  const attackRule: TacticRule = { when: {}, do: { type: 'attack', weapon: 'slingshot' }, label: 'Always shoot' }
   const holdRule: TacticRule = { when: {}, do: { type: 'hold' }, label: 'Stay put' }
-  const plan = { approach: 'take-shot', preferredWeapon: 'laser', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] } as const
+  const plan = { approach: 'take-shot', preferredWeapon: 'slingshot', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] } as const
 
   it('a rule that always attacks still has to move after two attacks from one tile', () => {
     let battle: BattleState = createBattle(open, ['a', 'b'], new Map([['a', DEFAULT_STRATEGY], ['b', DEFAULT_STRATEGY]]))
@@ -301,7 +300,7 @@ describe('rules follow the same movement limits as everyone else', () => {
 
   it('when the robot must move, attacks are not possible but low-HP defense still is', () => {
     const robots = [Robot.spawn('me', { x: 1, y: 2 }), Robot.spawn('foe', { x: 3, y: 2 })]
-    const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const, mustMove: true }
+    const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const, mustMove: true }
     assert.equal(evaluateRules(open, robots, robots[0], [attackRule], context), null)
     const retreat: TacticRule = { when: {}, do: { type: 'retreat' }, label: 'Back off' }
     assert.equal(evaluateRules(open, robots, robots[0], [attackRule, retreat], context)?.ruleIndex, 1)

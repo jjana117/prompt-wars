@@ -1,4 +1,4 @@
-import type { WeaponId } from '../domain/combatRules.ts'
+import { WEAPON_STATS, type WeaponId } from '../domain/combatRules.ts'
 
 export const LOW_HEALTH_HP = 3
 
@@ -29,16 +29,16 @@ export interface TacticalPlan {
 export const DEFAULT_STRATEGY: StrategySelection = {
   playstyle: 'balanced',
   target: { kind: 'closest' },
-  preferredWeapon: 'laser',
+  preferredWeapon: 'slingshot',
   lowHealth: 'hold-position',
   positioning: [],
   customInstruction: '',
 }
 
 const localOrders = {
-  'use bomb': { preferredWeapon: 'bomb' },
-  'use laser': { preferredWeapon: 'laser' },
-  'use sniper': { preferredWeapon: 'sniper' },
+  [WEAPON_STATS.pan.order]: { preferredWeapon: 'pan' },
+  [WEAPON_STATS.slingshot.order]: { preferredWeapon: 'slingshot' },
+  [WEAPON_STATS['paper-plane'].order]: { preferredWeapon: 'paper-plane' },
   'seek cover': { lowHealth: 'seek-cover' },
   'hold position': { lowHealth: 'hold-position' },
   'keep pressing': { lowHealth: 'keep-pressing' },
@@ -49,9 +49,10 @@ export const LOCAL_ORDER_OPTIONS = Object.keys(localOrders)
 export function resolveLocalStrategy(draft: StrategySelection) {
   const input = draft.customInstruction.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ')
   const order = Object.hasOwn(localOrders, input) ? input as keyof typeof localOrders : undefined
-  const selection = { ...draft, ...(order ? localOrders[order] : {}), customInstruction: '' }
+  const override = order ? localOrders[order] : {}
+  const selection = { ...draft, ...override, customInstruction: '' }
 
-  return { selection, order, unsupported: input.length > 0 && !order }
+  return { selection, order, overridesWeapon: 'preferredWeapon' in override, unsupported: input.length > 0 && !order }
 }
 
 const playstyleText: Record<Playstyle, string> = {
@@ -70,7 +71,7 @@ const lowHealthText: Record<LowHealthBehavior, string> = {
 const positioningText: Record<Positioning, string> = {
   'keep-distance': 'Back up when the opponent is too close.',
   'use-cover': 'Favor routes behind walls when moving.',
-  dodge: 'Break line of sight when a sniper locks on.',
+  dodge: 'Choose safer tiles when moving.',
   'take-center': 'Favor the center when choosing a route.',
 }
 
@@ -79,7 +80,7 @@ export function describeStrategy(selection: StrategySelection, nameOf: (id: stri
   const targetText = target.kind === 'specific' ? nameOf(target.robotId) : `the ${target.kind} opponent`
 
   return [
-    `${playstyleText[playstyle]}. Prioritize ${targetText} and prefer ${preferredWeapon} attacks.`,
+    `${playstyleText[playstyle]}. Prioritize ${targetText} and prefer to ${WEAPON_STATS[preferredWeapon].order}.`,
     `${lowHealthText[lowHealth]} at ${LOW_HEALTH_HP} HP or less.`,
     ...positioning.map((preference) => positioningText[preference]),
     customInstruction.trim(),

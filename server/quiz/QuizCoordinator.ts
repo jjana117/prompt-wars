@@ -31,6 +31,7 @@ export interface QuizCoordinatorOptions {
   setTimer?: (callback: () => void, delayMs: number) => unknown
   clearTimer?: (timer: unknown) => void
   chooseQuestion?: () => QuizQuestion
+  randomIndex?: (exclusiveMax: number) => number
   createRoundId?: () => string
 }
 
@@ -43,6 +44,7 @@ export class QuizCoordinator {
   private readonly setTimer: (callback: () => void, delayMs: number) => unknown
   private readonly clearTimer: (timer: unknown) => void
   private readonly chooseQuestion: () => QuizQuestion
+  private readonly randomIndex: (exclusiveMax: number) => number
   private readonly createRoundId: () => string
   private readonly options: QuizCoordinatorOptions
 
@@ -54,7 +56,8 @@ export class QuizCoordinator {
     this.now = options.now ?? Date.now
     this.setTimer = options.setTimer ?? ((callback, delayMs) => setTimeout(callback, delayMs))
     this.clearTimer = options.clearTimer ?? ((timer) => clearTimeout(timer as ReturnType<typeof setTimeout>))
-    this.chooseQuestion = options.chooseQuestion ?? (() => QUIZ_QUESTIONS[randomInt(QUIZ_QUESTIONS.length)])
+    this.randomIndex = options.randomIndex ?? randomInt
+    this.chooseQuestion = options.chooseQuestion ?? (() => QUIZ_QUESTIONS[this.randomIndex(QUIZ_QUESTIONS.length)])
     this.createRoundId = options.createRoundId ?? randomUUID
   }
 
@@ -119,7 +122,16 @@ export class QuizCoordinator {
   private startRound(quiz: RoomQuiz): void {
     if (this.rooms.get(quiz.roomCode) !== quiz) return
     const startedAt = this.now()
-    const round = createQuizRound(this.chooseQuestion(), {
+    const question = this.chooseQuestion()
+    // Shuffle once for the room so players and reconnecting clients see the same order.
+    const choices = [...question.choices]
+    for (let index = choices.length - 1; index > 0; index--) {
+      const swap = this.randomIndex(index + 1)
+      const choice = choices[index]
+      choices[index] = choices[swap]
+      choices[swap] = choice
+    }
+    const round = createQuizRound({ ...question, choices }, {
       id: this.createRoundId(),
       playerIds: quiz.playerIds,
       startedAt,

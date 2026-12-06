@@ -47,7 +47,6 @@ const CONDITION_LIMITS: Record<keyof RuleCondition, [number, number] | 'boolean'
   enemyWithin: [0, 20],
   enemyFartherThan: [0, 20],
   targetHpAtMost: [0, 10],
-  lockedOn: 'boolean',
   fromBeat: [1, 60],
   beforeBeat: [1, 60],
   targetWithin: [0, 20],
@@ -61,7 +60,7 @@ const CONDITION_LIMITS: Record<keyof RuleCondition, [number, number] | 'boolean'
 /** The task sent to Junie: the situation, the player's prompt, and the exact JSON shape to answer with. */
 export function buildJunieTask({ prompt, self, opponents, arenaRows, maxHp }: JuniePlanRequest): string {
   const robot = (r: JunieRobot) => `${r.name} at (${r.position.x},${r.position.y}) with ${r.hp}/${maxHp} HP`
-  const weapons = WEAPONS.map((w) => `${w}: ${WEAPON_STATS[w].damage} damage, range ${WEAPON_STATS[w].range}`).join('; ')
+  const weapons = WEAPONS.map((w) => `${w}: ${WEAPON_STATS[w].damage} damage, range ${WEAPON_STATS[w].range}, ${WEAPON_STATS[w].detail}`).join('; ')
   return [
     'You are the tactical brain of a robot in a turn-based grid arena battle. Do not use any tools and do not',
     'create or edit files. Answer immediately with ONLY one JSON object and no other text.',
@@ -70,7 +69,7 @@ export function buildJunieTask({ prompt, self, opponents, arenaRows, maxHp }: Ju
     ...arenaRows.map((row) => `  ${row}`),
     `Your robot: ${robot(self)}.`,
     `Opponents: ${opponents.map(robot).join('; ')}.`,
-    `Weapons: ${weapons}. Sniper must aim for one beat before it fires. Bomb splashes nearby tiles.`,
+    `Weapons: ${weapons}.`,
     '',
     `The player's instructions for this battle: "${prompt}"`,
     'Interpret the instructions (including any free-text orders) and the situation, then choose the plan.',
@@ -89,16 +88,16 @@ export function buildJunieTask({ prompt, self, opponents, arenaRows, maxHp }: Ju
     'Rule conditions (use only the keys you need; all must hold; HP is 0-10; distances are tile steps; beats start at 1):',
     '  myHpAtMost, myHpAbove, enemyWithin (nearest enemy distance <= n), enemyFartherThan, targetHpAtMost,',
     '  targetWithin, targetFartherThan (distance to the rule target), enemiesAtMost (enemies still standing),',
-    '  lockedOn (an enemy sniper is aiming at me), inCover (no enemy can see me), targetInSight (I can see the target),',
-    '  weakerThanTarget (I have less HP than the target) - these four are true/false; fromBeat, beforeBeat',
+    '  inCover (no enemy can see me), targetInSight (I can see the target),',
+    '  weakerThanTarget (I have less HP than the target) - these three are true/false; fromBeat, beforeBeat',
     `Rule actions: ${RULE_ACTIONS.map((a) => `"${a}"`).join(', ')}.`,
     '  "attack" may set "weapon" and "target"; "approach" may set "target" (same values as the plan target);',
     '  "keep-distance" needs "distance" (1-6 tiles) and may set "target": the robot stays that far from the target.',
     '  "label" is at most 6 words, e.g. "Low HP: hide behind walls".',
     'Example rules: {"if": {"myHpAtMost": 4}, "then": "take-cover", "label": "Low HP: hide"},',
-    '  {"if": {"targetHpAtMost": 3, "enemyWithin": 2}, "then": "attack", "weapon": "bomb", "target": "weakest", "label": "Finish weak enemies with bombs"},',
+    '  {"if": {"targetHpAtMost": 3, "targetWithin": 1}, "then": "attack", "weapon": "pan", "target": "weakest", "label": "Finish weak enemies with pan"},',
     '  {"if": {"inCover": false, "myHpAtMost": 5}, "then": "take-cover", "label": "Exposed and hurt: hide"},',
-    '  {"if": {}, "then": "keep-distance", "distance": 4, "target": "closest", "label": "Snipe from 4 tiles"}',
+    '  {"if": {}, "then": "keep-distance", "distance": 4, "target": "closest", "label": "Throw planes from 4 tiles"}',
   ].join('\n')
 }
 

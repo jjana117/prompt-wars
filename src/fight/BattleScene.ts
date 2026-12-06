@@ -1,8 +1,10 @@
 import { Scene, type GameObjects, type Time } from 'phaser'
 import { createArenaProjection, type ArenaProjection } from './arenaProjection.ts'
 import { drawArena, drawRobot } from './arenaArt.ts'
+import { arenaTheme } from './arenaTheme.ts'
 import type { BattleFrame } from './battleView.ts'
-import { WEAPON_EFFECT_COLOR, drawSniperAim, drawWeaponHit } from './weaponArt.ts'
+import { WEAPON_EFFECTS, drawSlingshot, drawWeaponImpact, drawWeaponProp } from './weaponArt.ts'
+import type { WeaponId } from '../../server/fight/domain/combatRules.ts'
 import type { Position } from '../../server/fight/domain/combatTypes.ts'
 
 const MOVE_DURATION = 250
@@ -30,6 +32,7 @@ interface Particle {
 
 export class BattleScene extends Scene {
   readonly #rows: readonly string[]
+  readonly #mapName: string
   readonly #reducedMotion: boolean
   readonly #project: ArenaProjection
   readonly #sprites = new Map<string, RobotSprite>()
@@ -41,15 +44,16 @@ export class BattleScene extends Scene {
   #sparks?: GameObjects.Graphics
   #effectTimer?: Time.TimerEvent
 
-  constructor(rows: readonly string[], reducedMotion: boolean) {
+  constructor(rows: readonly string[], mapName: string, reducedMotion: boolean) {
     super('battle')
     this.#rows = rows
+    this.#mapName = mapName
     this.#reducedMotion = reducedMotion
     this.#project = createArenaProjection(rows)
   }
 
   create() {
-    drawArena(this, this.#rows, this.#project)
+    drawArena(this, this.#rows, this.#project, arenaTheme(this.#mapName))
     this.#air = this.add.graphics().setDepth(EFFECT_DEPTH - 2)
     this.#effects = this.add.graphics().setDepth(EFFECT_DEPTH)
     this.#sparks = this.add.graphics().setDepth(EFFECT_DEPTH + 1)
@@ -162,7 +166,12 @@ export class BattleScene extends Scene {
 
   #drawBeat(effects: GameObjects.Graphics, frame: BattleFrame, animate: boolean) {
     let shake = false
-    const lobbedBomb = frame.events.some((event) => event.type === 'attack' && event.weapon === 'bomb' && event.impact)
+    const impactTimes = new Map<string, number>()
+    for (const event of frame.events) {
+      if (event.type !== 'attack' || event.outcome !== 'hit') continue
+      const duration = WEAPON_EFFECTS[event.weapon].duration
+      impactTimes.set(event.targetId, Math.max(impactTimes.get(event.targetId) ?? 0, duration))
+    }
     for (const event of frame.events) {
       const sprite = this.#sprites.get(event.robotId)?.container
       if (!sprite) continue
@@ -176,39 +185,28 @@ export class BattleScene extends Scene {
           if (animate) this.#burst(sprite.x, sprite.y - 20, 0x92edff, 15, 77)
           break
         case 'attack': {
+          const { weapon, outcome, impact } = event
           const target = this.#sprites.get(event.targetId)?.container
-          const weaponColor = WEAPON_EFFECT_COLOR[event.weapon]
-          if (event.weapon === 'bomb' && event.impact) {
-            const from = { x: sprite.x, y: sprite.y - 29 }
-            const to = this.#project(event.impact)
-            if (animate) this.#tossBomb(from, to, weaponColor)
-            else drawWeaponHit(effects, 'bomb', from, to)
-          } else if (event.outcome === 'charging' && target) {
-            drawSniperAim(effects, { x: sprite.x, y: sprite.y - 36 }, { x: target.x, y: target.y - 32 })
-            if (animate) this.#burst(sprite.x, sprite.y - 36, weaponColor, 6, 36)
-          } else if (event.outcome === 'hit' && target) {
-            const offset = sprite.x < target.x ? -6 : 6
-            const from = { x: sprite.x, y: sprite.y - 31 + offset }
-            const to = { x: target.x, y: target.y - 28 + offset }
-            drawWeaponHit(effects, event.weapon, from, to)
-            if (animate) {
-              if (event.weapon === 'laser') {
-                this.#burst(to.x, to.y, weaponColor, 15, 110)
-                for (const id of event.piercedIds ?? []) {
-                  const pierced = this.#sprites.get(id)?.container
-                  if (pierced) this.#burst(pierced.x, pierced.y - 30, weaponColor, 12, 100)
-                }
-              } else if (event.weapon === 'sniper') {
-                this.#tracer(from, to, weaponColor)
-              }
-            }
-          } else if (animate) {
-            this.#burst(sprite.x, sprite.y - 32, weaponColor, 8, 66)
+          const hit = outcome === 'hit'
+          const from = { x: sprite.x, y: sprite.y - 31 }
+          const to = hit && target ? { x: target.x, y: target.y - 28 } : impact && this.#project(impact)
+          if (!to) {
+            if (animate) this.#burst(from.x, from.y, WEAPON_EFFECTS[weapon].color, 6, 55)
+            break
+          }
+
+          const direction = from.x <= to.x ? 1 : -1
+          if (weapon === 'slingshot') drawSlingshot(effects, { x: from.x + 21 * direction, y: from.y }, direction)
+          if (animate) {
+            this.#animateWeapon(weapon, from, to, hit)
+          } else {
+            drawWeaponProp(effects, weapon, { x: to.x - 12 * direction, y: to.y - 8 })
+            drawWeaponImpact(effects, weapon, to, hit)
           }
           break
         }
         case 'damaged':
-          if (animate) this.#showDamage(sprite.x, sprite.y - 54, event.amount, lobbedBomb ? 260 : 0)
+          if (animate) this.#showDamage(sprite.x, sprite.y - 54, event.amount, impactTimes.get(event.robotId) ?? 0)
           break
         case 'knocked-out':
           effects.fillStyle(color, 0.19).fillCircle(sprite.x, sprite.y - 27, 34)
@@ -224,53 +222,48 @@ export class BattleScene extends Scene {
     }
   }
 
-  #tossBomb(from: Position, to: Position, color: number) {
-    const bomb = this.add.graphics().setDepth(EFFECT_DEPTH + 1).setPosition(from.x, from.y)
-    bomb.fillStyle(color, 0.29).fillCircle(0, 0, 14)
-    bomb.fillStyle(0x211333).fillCircle(0, 0, 9)
-    bomb.lineStyle(2, color, 1).strokeCircle(0, 0, 9)
-    bomb.fillStyle(0xfff3d0).fillCircle(-3, -3, 2.5)
-    this.#transientEffects.add(bomb)
-    this.tweens.add({
-      targets: bomb, x: to.x, y: to.y, duration: 260,
-      onUpdate: (tween) => {
-        const progress = tween.progress
-        bomb.y = from.y + (to.y - from.y) * progress - Math.sin(progress * Math.PI) * 66
-      },
-      onComplete: () => {
-        this.#destroyEffect(bomb)
-        const explosion = this.add.graphics().setDepth(EFFECT_DEPTH + 1)
-        drawWeaponHit(explosion, 'bomb', from, to)
-        this.#transientEffects.add(explosion)
-        this.tweens.add({ targets: explosion, alpha: 0, duration: 220, onComplete: () => this.#destroyEffect(explosion) })
-        this.#shockwave(to, color)
-        this.#burst(to.x, to.y - 10, color, 28, 164)
-        this.cameras.main.shake(120, 0.0025)
-      },
-    })
-  }
+  #animateWeapon(weapon: WeaponId, from: Position, to: Position, hit: boolean) {
+    const { color, duration } = WEAPON_EFFECTS[weapon]
+    const deltaX = to.x - from.x
+    const deltaY = to.y - from.y
+    const direction = deltaX < 0 ? -1 : 1
+    const angle = Math.atan2(deltaY, deltaX)
+    const prop = Object.assign(this.add.graphics().setDepth(EFFECT_DEPTH + 1), { flightProgress: 0 })
+    drawWeaponProp(prop, weapon)
+    this.#transientEffects.add(prop)
 
-  #shockwave(at: Position, color: number) {
-    const ring = this.add.graphics().setDepth(EFFECT_DEPTH + 1).setPosition(at.x, at.y).setScale(0.35)
-    ring.lineStyle(3, color, 0.9).strokeEllipse(0, 0, 84, 61)
-    this.#transientEffects.add(ring)
-    this.tweens.add({
-      targets: ring, scaleX: 1.1, scaleY: 1.1, alpha: 0, duration: 280, ease: 'Cubic.easeOut',
-      onComplete: () => this.#destroyEffect(ring),
-    })
-  }
+    const place = (progress: number) => {
+      const arc = Math.sin(Math.PI * progress)
+      const x = from.x + deltaX * progress
+      const y = from.y + deltaY * progress
+      switch (weapon) {
+        case 'pan':
+          prop.setPosition(x - 18 * (1 - progress) * direction, y - 36 * arc)
+          prop.setRotation(angle + direction * (progress - 1) * 2.1)
+          break
+        case 'slingshot':
+          prop.setPosition(x + (1 - progress) * 21 * direction, y - 7 * arc)
+          prop.setRotation(angle)
+          break
+        case 'paper-plane':
+          prop.setPosition(x, y - 66 * arc)
+          prop.setRotation(angle - direction * Math.cos(Math.PI * progress) * 0.58)
+          break
+      }
+    }
 
-  #tracer(from: Position, to: Position, color: number) {
-    const pulse = this.add.graphics().setDepth(EFFECT_DEPTH + 1).setPosition(from.x, from.y)
-    pulse.setRotation(Math.atan2(to.y - from.y, to.x - from.x))
-    pulse.fillStyle(color, 0.46).fillRoundedRect(-20, -3, 27, 6, 2)
-    pulse.fillStyle(0xeaffff).fillRoundedRect(-5, -2, 12, 4, 2)
-    this.#transientEffects.add(pulse)
+    place(0)
     this.tweens.add({
-      targets: pulse, x: to.x, y: to.y, duration: 125,
+      targets: prop, flightProgress: 1, duration,
+      onUpdate: () => place(prop.flightProgress),
       onComplete: () => {
-        this.#burst(to.x, to.y, color, 9, 120)
-        this.#destroyEffect(pulse)
+        this.#destroyEffect(prop)
+        const impact = this.add.graphics().setDepth(EFFECT_DEPTH + 1)
+        drawWeaponImpact(impact, weapon, to, hit)
+        this.#transientEffects.add(impact)
+        this.tweens.add({ targets: impact, alpha: 0, duration: 260, onComplete: () => this.#destroyEffect(impact) })
+        if (weapon === 'pan') this.cameras.main.shake(125, 0.0024)
+        if (hit) this.#burst(to.x, to.y, color, weapon === 'pan' ? 21 : 8, weapon === 'pan' ? 145 : 76)
       },
     })
   }

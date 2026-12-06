@@ -2,51 +2,60 @@ import type { GameObjects } from 'phaser'
 import type { Position } from '../../server/fight/domain/combatTypes.ts'
 import type { WeaponId } from '../../server/fight/domain/combatRules.ts'
 
-export const WEAPON_EFFECT_COLOR: Record<WeaponId, number> = {
-  bomb: 0xffa568,
-  laser: 0xb787ff,
-  sniper: 0xb2efff,
-}
+export const WEAPON_EFFECTS = {
+  pan: { color: 0xffbd67, duration: 220 },
+  slingshot: { color: 0xbfa2ff, duration: 235 },
+  'paper-plane': { color: 0xc6f4ff, duration: 480 },
+} as const satisfies Record<WeaponId, { color: number; duration: number }>
 
-export function drawSniperAim(art: GameObjects.Graphics, from: Position, to: Position) {
-  const color = WEAPON_EFFECT_COLOR.sniper
-  art.lineStyle(1, color, 0.4).lineBetween(from.x, from.y, to.x, to.y)
-  art.lineStyle(2, color, 0.9).strokeCircle(to.x, to.y, 19)
-  art.strokeCircle(to.x, to.y, 11)
-  art.lineBetween(to.x - 25, to.y, to.x - 14, to.y)
-  art.lineBetween(to.x + 14, to.y, to.x + 25, to.y)
-  art.lineBetween(to.x, to.y - 25, to.x, to.y - 14)
-  art.lineBetween(to.x, to.y + 14, to.x, to.y + 25)
-}
-
-export function drawWeaponHit(art: GameObjects.Graphics, weapon: WeaponId, from: Position, to: Position) {
-  const color = WEAPON_EFFECT_COLOR[weapon]
-
+export function drawWeaponProp(art: GameObjects.Graphics, weapon: WeaponId, { x, y }: Position = { x: 0, y: 0 }) {
+  const { color } = WEAPON_EFFECTS[weapon]
   switch (weapon) {
-    case 'bomb': {
-      art.fillStyle(color, 0.46).fillEllipse(to.x, to.y - 11, 66, 52)
-      art.fillStyle(0xff6e36, 0.87).fillCircle(to.x + 17, to.y - 17, 15)
-      art.fillStyle(0xffc271, 0.94).fillCircle(to.x - 12, to.y - 26, 18)
-      art.fillStyle(0xfff4cb, 0.96).fillCircle(to.x + 1, to.y - 15, 10)
+    case 'pan':
+      art.fillStyle(0x322438).fillRoundedRect(x - 30, y - 3, 21, 6, 3)
+      art.lineStyle(1.5, color).strokeRoundedRect(x - 30, y - 3, 21, 6, 3)
+      art.fillStyle(0x393948).fillCircle(x, y, 13)
+      art.lineStyle(2, 0xffe6b5).strokeCircle(x, y, 13)
+      art.fillStyle(0x61657b).fillEllipse(x - 3, y - 5, 12, 4)
       break
+    case 'slingshot':
+      art.lineStyle(2, color, 0.4).lineBetween(x - 19, y, x - 4, y)
+      art.fillStyle(0xce9eff, 0.4).fillCircle(x, y, 8)
+      art.fillStyle(0xf7e8ff).fillCircle(x, y, 4.5)
+      break
+    case 'paper-plane':
+      art.fillStyle(0xf6fdff).fillTriangle(x + 19, y, x - 15, y - 13, x - 7, y)
+      art.fillStyle(color).fillTriangle(x + 19, y, x - 14, y + 10, x - 7, y)
+      art.fillStyle(0x76adce).fillTriangle(x + 19, y, x - 7, y, x - 2, y + 7)
+      art.lineStyle(1.3, 0x4d7597).lineBetween(x - 7, y, x + 19, y)
+      break
+  }
+}
+
+export function drawSlingshot(art: GameObjects.Graphics, { x, y }: Position, direction: number) {
+  art.lineStyle(5, 0xf2ae73).lineBetween(x - 13 * direction, y, x, y)
+  art.lineBetween(x, y, x + 9 * direction, y - 9)
+  art.lineBetween(x, y, x + 9 * direction, y + 9)
+  art.lineStyle(2, 0xe1bbff).lineBetween(x + 9 * direction, y - 9, x - 7 * direction, y)
+  art.lineBetween(x - 7 * direction, y, x + 9 * direction, y + 9)
+}
+
+export function drawWeaponImpact(art: GameObjects.Graphics, weapon: WeaponId, { x, y }: Position, hit: boolean) {
+  const { color } = WEAPON_EFFECTS[weapon]
+  if (weapon === 'pan') {
+    art.fillStyle(color, 0.22).fillCircle(x, y, 27)
+    for (let ray = 0; ray < 6; ray++) {
+      const angle = ray * Math.PI / 3 + 0.2
+      art.lineStyle(3, color, 0.95).lineBetween(
+        x + Math.cos(angle) * 15, y + Math.sin(angle) * 15,
+        x + Math.cos(angle) * 28, y + Math.sin(angle) * 28,
+      )
     }
-    case 'laser':
-      art.lineStyle(19, color, 0.18).lineBetween(from.x, from.y, to.x, to.y)
-      art.lineStyle(8, color, 0.92).lineBetween(from.x, from.y, to.x, to.y)
-      art.lineStyle(2, 0xf8ebff, 0.98).lineBetween(from.x, from.y, to.x, to.y)
-      art.fillStyle(color, 0.7).fillRoundedRect(to.x - 6, to.y - 11, 12, 22, 2)
-      break
-    case 'sniper': {
-      const dx = to.x - from.x
-      const dy = to.y - from.y
-      for (let step = 0; step < 1; step += 0.14) {
-        const end = Math.min(1, step + 0.07)
-        art.lineStyle(1.5, color, 0.65).lineBetween(from.x + dx * step, from.y + dy * step,
-          from.x + dx * end, from.y + dy * end)
-      }
-      art.fillStyle(0xeaffff).fillCircle(to.x, to.y, 4)
-      art.lineStyle(1, color, 0.8).strokeCircle(to.x, to.y, 10)
-      break
-    }
+  } else if (weapon === 'slingshot') {
+    art.fillStyle(0xffe3ff, 0.94).fillCircle(x, y, 5)
+    art.lineStyle(2, color, 0.8).strokeCircle(x, y, 11)
+  } else {
+    art.lineStyle(1.6, color, 0.65).strokeEllipse(x, y, 25, 12)
+    if (hit) art.fillStyle(0xf6fdff, 0.9).fillTriangle(x - 4, y - 6, x + 8, y, x - 4, y + 5)
   }
 }

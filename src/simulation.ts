@@ -76,7 +76,6 @@ export function simulationFrame(sim: Simulation, colors: readonly number[], port
         position: robot.position,
         hp: robot.hp,
         maxHp: STARTING_HP,
-        aimedAt: robot.aimedAt,
         preferredWeapon: battle.roundPlans?.get(robot.id)?.preferredWeapon ?? sim.strategies.get(robot.id)!.preferredWeapon,
         lastWeapon: battle.lastWeapons.get(robot.id),
         portrait: portraits?.[index],

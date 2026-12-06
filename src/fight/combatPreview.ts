@@ -41,7 +41,7 @@ type PreviewState = BattleState
 export function createPreview(): PreviewState {
   return createBattle(arena, fighters.map((fighter) => fighter.id), new Map<string, StrategySelection>([
     ['pulse', {
-      ...DEFAULT_STRATEGY, playstyle: 'aggressive', preferredWeapon: 'bomb', lowHealth: 'keep-pressing',
+      ...DEFAULT_STRATEGY, playstyle: 'aggressive', preferredWeapon: 'pan', lowHealth: 'keep-pressing',
       target: { kind: 'specific', robotId: 'ember' },
     }],
     ['ember', {
@@ -73,7 +73,7 @@ export function previewResult(preview: Pick<PreviewState, 'beat' | 'robots'>) {
 export function previewFrame(preview: PreviewState): BattleFrame {
   return {
     beat: preview.beat,
-    robots: preview.robots.map(({ id, hp, position, aimedAt }, index) => ({
+    robots: preview.robots.map(({ id, hp, position }, index) => ({
       ...fighters[index],
       hp,
       maxHp: STARTING_HP,
@@ -81,7 +81,6 @@ export function previewFrame(preview: PreviewState): BattleFrame {
         ?? resolveLocalStrategy(preview.strategies.get(id) ?? DEFAULT_STRATEGY).selection.preferredWeapon,
       lastWeapon: preview.lastWeapons.get(id),
       position,
-      aimedAt,
     })),
     events: preview.events,
   }

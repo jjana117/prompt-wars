@@ -158,42 +158,11 @@
   clip-path: polygon(50% 2%, 63% 36%, 98% 50%, 63% 64%, 50% 98%, 37% 64%, 2% 50%, 37% 36%);
 }
 
-.tactic-icon[data-icon='bomb']::before {
-  inset: 4px 2px 1px;
-  border-radius: 48%;
-}
-
-.tactic-icon[data-icon='bomb']::after {
-  inset: 1px 3px auto auto;
-  width: 6px;
-  height: 6px;
-  clip-path: polygon(0 100%, 39% 40%, 100% 0, 100% 50%, 54% 70%, 38% 100%);
-  content: '';
-}
-
-.tactic-icon[data-icon='beam']::before {
-  clip-path: polygon(4% 73%, 78% 6%, 94% 6%, 94% 22%, 20% 89%, 4% 89%);
-}
-
-.tactic-icon[data-icon='beam']::after {
-  inset: 0;
-  clip-path: polygon(58% 74%, 96% 39%, 96% 56%, 58% 91%);
-  content: '';
-}
-
-.tactic-icon:is([data-icon='scope'], [data-icon='target'], [data-icon='center'])::before {
+.tactic-icon:is([data-icon='target'], [data-icon='center'])::before {
   inset: 2px;
   border: 1.5px solid currentColor;
   border-radius: 50%;
   background: transparent;
-}
-
-.tactic-icon[data-icon='scope']::after {
-  inset: 0;
-  background: linear-gradient(currentColor 0 0) center / 1.5px 100%,
-    linear-gradient(currentColor 0 0) center / 100% 1.5px;
-  background-repeat: no-repeat;
-  content: '';
 }
 
 .tactic-icon[data-icon='target']::after,
