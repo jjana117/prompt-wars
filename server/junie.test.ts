@@ -3,6 +3,7 @@ import { describe, it } from 'node:test'
 import { DEFAULT_STRATEGY } from '../shared/strategy.ts'
 import { buildJunieTask, parseJunieOutput, parseRule } from './fight/adapters/JuniePlanner.ts'
 import { evaluateRules, type TacticRule } from './fight/application/TacticRules.ts'
+import { advanceBattle, createBattle, setBattlePlan, startBattleRound, type BattleState } from './fight/application/battle.ts'
 import { Robot } from './fight/domain/Robot.ts'
 import { Arena } from './fight/domain/Arena.ts'
 import { pickMap } from './fight/maps.ts'
@@ -272,5 +273,41 @@ describe('extended tactic rules', () => {
     })
     assert.equal(parseRule({ then: 'keep-distance', distance: 9 }, opponents), null)
     assert.equal(parseRule({ if: { inCover: 'yes' }, then: 'hold' }, opponents), null)
+  })
+})
+
+describe('rules follow the same movement limits as everyone else', () => {
+  const open = new Arena({ rows: ['.......', '.......', '.......', '.......', '.......'], spawnPositions: [{ x: 1, y: 2 }, { x: 3, y: 2 }] })
+  const attackRule: TacticRule = { when: {}, do: { type: 'attack', weapon: 'laser' }, label: 'Always shoot' }
+  const holdRule: TacticRule = { when: {}, do: { type: 'hold' }, label: 'Stay put' }
+  const plan = { approach: 'take-shot', preferredWeapon: 'laser', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] } as const
+
+  it('a rule that always attacks still has to move after two attacks from one tile', () => {
+    let battle: BattleState = createBattle(open, ['a', 'b'], new Map([['a', DEFAULT_STRATEGY], ['b', DEFAULT_STRATEGY]]))
+    battle = setBattlePlan(battle, 'a', plan, [attackRule])
+    battle = setBattlePlan(battle, 'b', plan, [holdRule])
+    const actionsOfA: string[] = []
+    for (let beat = 0; beat < 6; beat++) {
+      if (!battle.roundPlans) battle = startBattleRound(battle, 60)
+      battle = advanceBattle(open, battle, 60)
+      const events = battle.events.filter((e) => e.robotId === 'a')
+      actionsOfA.push(events.some((e) => e.type === 'moved') ? 'move' : events.some((e) => e.type === 'attack') ? 'attack' : 'other')
+      if (battle.robots.some((r) => !r.isAlive)) break
+    }
+    const longestAttackStreak = Math.max(...actionsOfA.join(',').split('move').map((run) => run.split('attack').length - 1))
+    assert.ok(longestAttackStreak <= 2, `never more than 2 attacks in a row from one tile: ${actionsOfA.join(', ')}`)
+    assert.ok(actionsOfA.slice(0, 3).includes('move'), `moves at least once in the first round: ${actionsOfA.join(', ')}`)
+  })
+
+  it('when the robot must move, attacks are not possible but low-HP defense still is', () => {
+    const robots = [Robot.spawn('me', { x: 1, y: 2 }), Robot.spawn('foe', { x: 3, y: 2 })]
+    const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const, mustMove: true }
+    assert.equal(evaluateRules(open, robots, robots[0], [attackRule], context), null)
+    const retreat: TacticRule = { when: {}, do: { type: 'retreat' }, label: 'Back off' }
+    assert.equal(evaluateRules(open, robots, robots[0], [attackRule, retreat], context)?.ruleIndex, 1)
+    const shield: TacticRule = { when: {}, do: { type: 'shield' }, label: 'Shield' }
+    assert.equal(evaluateRules(open, robots, robots[0], [shield], context), null, 'healthy robots must move')
+    const hurt = [robots[0].takeDamage(8), robots[1]]
+    assert.equal(evaluateRules(open, hurt, hurt[0], [shield], context)?.action.type, 'shield', 'low HP may still shield')
   })
 })

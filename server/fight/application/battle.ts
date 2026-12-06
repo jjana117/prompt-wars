@@ -7,7 +7,7 @@ import { CombatResolver } from '../domain/CombatResolver.ts'
 import { Robot } from '../domain/Robot.ts'
 import type { WeaponId } from '../domain/combatRules.ts'
 import type { CombatAction, CombatEvent, Position } from '../domain/combatTypes.ts'
-import { ActionSelector } from './ActionSelector.ts'
+import { ActionSelector, mustReposition, type MovementContext } from './ActionSelector.ts'
 import type { StrategySelection, TacticalPlan } from './strategy.ts'
 import { evaluateRules, type TacticRule } from './TacticRules.ts'
 
@@ -124,6 +124,17 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     const plan = roundPlans.get(robot.id)
     if (!plan) continue
 
+    const movement = state.movements.get(robot.id)
+    const clash = state.events.find((event) =>
+      event.type === 'move-blocked' && event.reason === 'contested' && event.robotId === robot.id,
+    )
+    const movementContext: MovementContext = {
+      roundBeatsLeft: BEATS_PER_ROUND - state.roundBeat,
+      movedThisRound: movement?.lastMoveRound === state.round,
+      attacksInPlace: movement?.attacksInPlace ?? 0,
+      previousTile: movement?.previousTile,
+    }
+
     // The robot's own rules come first; if none applies, the regular tactics decide.
     const rules = state.ruleSets?.get(robot.id)
     const decision = rules?.length
@@ -132,6 +143,8 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
           unusedShield: state.unusedShields.has(robot.id),
           defaultTarget: plan.target,
           defaultWeapon: plan.preferredWeapon,
+          // Rules follow the same movement limits as the regular tactics (no endless attacks from one tile).
+          mustMove: mustReposition(robot, plan, movementContext),
         })
       : null
     if (decision) {
@@ -140,20 +153,11 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
       continue
     }
 
-    const movement = state.movements.get(robot.id)
-    const clash = state.events.find((event) =>
-      event.type === 'move-blocked' && event.reason === 'contested' && event.robotId === robot.id,
-    )
     actions.set(robot.id, selector.select(arena, robots, robot, plan, {
       beat: state.beat,
       contestedTile: clash?.type === 'move-blocked' ? clash.to : undefined,
       unusedShield: state.unusedShields.has(robot.id),
-      movement: {
-        roundBeatsLeft: BEATS_PER_ROUND - state.roundBeat,
-        movedThisRound: movement?.lastMoveRound === state.round,
-        attacksInPlace: movement?.attacksInPlace ?? 0,
-        previousTile: movement?.previousTile,
-      },
+      movement: movementContext,
     }))
   }
 

@@ -10,16 +10,30 @@ const weaponsByDamage = (Object.keys(WEAPON_STATS) as WeaponId[])
 
 const STATIONARY_ATTACK_LIMIT = 2
 
+export interface MovementContext {
+  readonly roundBeatsLeft: number
+  readonly movedThisRound: boolean
+  readonly attacksInPlace: number
+  readonly previousTile?: Position
+}
+
 interface BeatContext {
   readonly beat: number
   readonly contestedTile?: Position
   readonly unusedShield?: boolean
-  readonly movement?: {
-    readonly roundBeatsLeft: number
-    readonly movedThisRound: boolean
-    readonly attacksInPlace: number
-    readonly previousTile?: Position
-  }
+  readonly movement?: MovementContext
+}
+
+/**
+ * Whether the robot has to move this beat: it hasn't moved yet this round and the round is ending, or it
+ * already attacked STATIONARY_ATTACK_LIMIT times from the same tile (a charged sniper shot may still fire).
+ * Shared by the regular tactics and by tactic rules, so every robot follows the same limits.
+ */
+export function mustReposition(robot: Robot, plan: TacticalPlan, movement: MovementContext | undefined): boolean {
+  if (!movement) return false
+  const needsRoundMove = !movement.movedThisRound
+    && (movement.roundBeatsLeft === 1 || (movement.roundBeatsLeft === 2 && plan.preferredWeapon === 'sniper' && !robot.aimedAt))
+  return needsRoundMove || (movement.attacksInPlace >= STATIONARY_ATTACK_LIMIT && !robot.aimedAt)
 }
 
 export class ActionSelector {
@@ -43,9 +57,7 @@ export class ActionSelector {
     const lowHp = robot.hp <= LOW_HEALTH_HP
     const holding = lowHp && plan.lowHealth === 'hold-position'
     const movement = context.movement
-    const needsRoundMove = movement && !movement.movedThisRound
-      && (movement.roundBeatsLeft === 1 || (movement.roundBeatsLeft === 2 && plan.preferredWeapon === 'sniper' && !robot.aimedAt))
-    const needsReposition = needsRoundMove || (movement && movement.attacksInPlace >= STATIONARY_ATTACK_LIMIT && !robot.aimedAt)
+    const needsReposition = mustReposition(robot, plan, movement)
 
     if (lowHp && plan.lowHealth !== 'keep-pressing') {
       const defense = this.defend(arena, robot, opponents, holding ? [] : neighbors, !context.unusedShield)

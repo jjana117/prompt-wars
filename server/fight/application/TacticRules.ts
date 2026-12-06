@@ -7,7 +7,7 @@ import type { Robot } from '../domain/Robot.ts'
 import { WEAPON_STATS, weaponHasClearPath, type WeaponId } from '../domain/combatRules.ts'
 import type { CombatAction, Position } from '../domain/combatTypes.ts'
 import { tileDistance, tileKey } from '../domain/grid.ts'
-import type { TargetPriority } from './strategy.ts'
+import { LOW_HEALTH_HP, type TargetPriority } from './strategy.ts'
 
 export const MAX_RULES = 4
 
@@ -68,6 +68,11 @@ export interface RuleContext {
   defaultTarget: TargetPriority
   /** Default weapon when an attack rule doesn't name one. */
   defaultWeapon: WeaponId
+  /**
+   * The robot has to move this beat (it attacked twice from the same tile, or hasn't moved this round).
+   * Attacks are then not possible; like the regular tactics, a robot at low HP may still shield or hold.
+   */
+  mustMove?: boolean
 }
 
 export interface RuleDecision {
@@ -165,6 +170,9 @@ function actionFor(
   }
   const nearestEnemy = (from: Position) => Math.min(...enemies.map((enemy) => tileDistance(from, enemy.position)))
   const exposure = (from: Position) => enemies.filter((enemy) => arena.hasLineOfSight(enemy.position, from)).length
+  // When the robot has to move, only moves are possible (low-HP robots may still defend, as in the regular tactics).
+  const standingStill = action.type === 'attack' || action.type === 'shield' || action.type === 'hold'
+  if (context.mustMove && standingStill && (action.type === 'attack' || robot.hp > LOW_HEALTH_HP)) return null
 
   switch (action.type) {
     case 'attack': {
