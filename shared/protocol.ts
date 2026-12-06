@@ -36,8 +36,16 @@ export interface PublicFighter {
   playerId: string
   hp: number
   maxHp: number
-  /** Has locked in a strategy for the current round. The strategy itself stays private. */
+  /** Has locked in a strategy. The strategy itself stays private. */
   strategyLocked: boolean
+  /** Who plans this robot: Junie (from the player's prompt), the local rules, or Junie is still thinking. */
+  planner: 'local' | 'junie-pending' | 'junie'
+  /** Junie's short explanation of its plan (shared once the battle starts). */
+  planReason: string | null
+  /** Junie's rules for this robot, as short descriptions (shared once the battle starts). */
+  planRules: string[]
+  /** Index into planRules of the rule that decided the robot's last action, or null. */
+  activeRule: number | null
 }
 
 export interface PublicMatchState {
@@ -50,6 +58,8 @@ export interface PublicMatchState {
   fighters: PublicFighter[]
   /** The battle is paused while the Brain Boost quiz runs. */
   pausedForQuiz: boolean
+  /** The prompting window is over, but the battle waits a little longer for Junie's plans. */
+  waitingForJunie: boolean
   /** Most recent quiz reward, so screens can celebrate it. */
   lastReward: { roundId: string; playerId: string; hp: number } | null
   /** Set when the match is finished. winnerId is null for a draw. */
@@ -95,6 +105,8 @@ export interface ClientToServerEvents {
   'player:ready': (ready: boolean) => void
   'game:start': (ack: Ack<null>) => void
   'strategy:submit': (strategy: Strategy, ack: Ack<null>) => void
+  /** The player's current (not yet locked) selection; locked in automatically when time runs out. */
+  'strategy:draft': (strategy: Strategy) => void
   'quiz:answer': (payload: { roundId: string; choiceId: string }, ack: Ack<null>) => void
   // Both
   'room:rejoin': (payload: SessionInfo, ack: Ack<JoinedPayload>) => void

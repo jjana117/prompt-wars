@@ -63,7 +63,8 @@ export const POSITIONING: readonly Block<Positioning>[] = [
 ]
 
 export const MAX_POSITIONING = 2
-const MAX_CUSTOM_INSTRUCTION = 80
+/** Free-text orders the player can add; Junie turns them into rules. */
+export const MAX_CUSTOM_ORDERS = 140
 
 const has = (list: readonly { id: string }[], id: unknown) => list.some((item) => item.id === id)
 
@@ -83,7 +84,7 @@ export function isStrategy(value: unknown, opponentIds: readonly string[]): valu
 
   if (!Array.isArray(s.positioning) || s.positioning.length > MAX_POSITIONING) return false
   if (!s.positioning.every((p) => has(POSITIONING, p)) || new Set(s.positioning).size !== s.positioning.length) return false
-  return typeof s.customInstruction === 'string' && s.customInstruction.length <= MAX_CUSTOM_INSTRUCTION
+  return typeof s.customInstruction === 'string' && [...s.customInstruction].length <= MAX_CUSTOM_ORDERS
 }
 
 /** A clean copy containing only known fields (safe to store and hand to the engine). */
@@ -94,8 +95,16 @@ export function copyStrategy(s: Strategy): Strategy {
     preferredWeapon: s.preferredWeapon,
     lowHealth: s.lowHealth,
     positioning: [...s.positioning],
-    customInstruction: s.customInstruction,
+    customInstruction: cleanOrders(s.customInstruction),
   }
+}
+
+/** Free-text orders without control characters or extra whitespace. */
+export function cleanOrders(text: string): string {
+  return text
+    .replace(/[\p{C}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 function find<T extends { id: string }>(list: readonly T[], id: string): T {
@@ -120,6 +129,6 @@ export function strategyToPrompt(strategy: Strategy, playerName: (id: string) =>
   if (strategy.positioning.length > 0) {
     prompt += `. Also ${strategy.positioning.map((id) => find(POSITIONING, id).phrase).join(' and ')}`
   }
-  const custom = strategy.customInstruction.trim()
-  return `${prompt}.${custom ? ` ${custom}` : ''}`
+  const custom = cleanOrders(strategy.customInstruction)
+  return `${prompt}.${custom ? ` My orders: ${/[.!?]$/.test(custom) ? custom : `${custom}.`}` : ''}`
 }

@@ -29,6 +29,8 @@ export interface Lobby {
   setReady: (ready: boolean) => void
   startGame: () => Promise<void>
   submitStrategy: (strategy: Strategy) => Promise<boolean>
+  /** Tells the server what the player has selected so far (locked in automatically when time runs out). */
+  saveDraft: (strategy: Strategy) => void
   submitQuizAnswer: (roundId: string, choiceId: string) => Promise<boolean>
   endMatch: () => Promise<void>
   kick: (playerId: string) => void
@@ -203,6 +205,11 @@ export function useLobby(): Lobby {
     [call],
   )
 
+  const saveDraft = useCallback((strategy: Strategy) => {
+    saveStrategy(strategy)
+    socket.emit('strategy:draft', strategy)
+  }, [])
+
   const submitQuizAnswer = useCallback(
     async (roundId: string, choiceId: string) => {
       const result = await call(() => request((s) => s.emitWithAck('quiz:answer', { roundId, choiceId })))
@@ -239,6 +246,7 @@ export function useLobby(): Lobby {
     setReady,
     startGame,
     submitStrategy,
+    saveDraft,
     submitQuizAnswer,
     endMatch,
     kick,

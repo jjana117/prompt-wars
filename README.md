@@ -70,7 +70,7 @@ src/
 
 1. **Host screen (laptop/TV)** creates the room. It is not a player: it shows the room code, the QR code and who has joined, and can remove players.
 2. **Phones** join with the code, pick a nickname, customize their mascot and press **I'm ready!** Once everyone (at least 2) is ready, **any player** can press **Start game**.
-3. **Prompting** (15 s, once): each phone shows the Prompt Builder (playstyle, target, weapon, low-HP behavior, up to 2 movement preferences), combined into one sentence for Junie. Locking in is final, and the battle starts as soon as everyone has locked in (players who didn't get a balanced default).
+3. **Prompting** (up to 3 minutes, once): each phone shows the Prompt Builder (playstyle, target, weapon, low-HP behavior, up to 2 movement preferences) plus an optional free-text **orders** box, combined into one sentence. Locking in is final, and the battle starts as soon as everyone has locked in. When time runs out, whatever each player has selected is locked in for them (the phone keeps the server up to date); players with nothing selected get a balanced default.
 4. **Battle**: the battle engine (`server/fight`) plays one beat every 1.35 s on the server, and the host screen draws it in the Phaser arena with each player's mascot. Phones show your own health large and the others small. Every 6 beats the battle **pauses for a Brain Boost quiz** on the phones of players still standing (knocked-out players can't answer); the first correct answer heals 2 HP.
 5. The battle ends when one robot is left (or after 60 beats, highest HP wins). Everyone sees the winner and final HP, and the host presses **Back to lobby** to play again (or **End match** at any time).
 
@@ -80,11 +80,20 @@ Other details:
 - Every tab keeps a session token, so a page reload or a dropped connection reclaims the same place (host or player). Lobby seats are held for 30 s after a disconnect; mid-match, players keep their robot until the match ends. If the host screen is gone for 60 s, the room closes.
 - Mascot looks and strategies are validated on the server. Strategies stay private: other players only see whether you have locked in.
 
+### Junie plans the robots
+
+When a player locks in **with their own orders**, the server sends their prompt sentence plus the arena, robot positions, HP and weapon stats to **Junie** (JetBrains' AI agent, via the Junie CLI in non-interactive mode). Junie answers with a plan (approach, weapon, target, low-HP behavior, movement), up to 4 "if → then" rules the robot checks every beat (e.g. "if my HP ≤ 4, take cover"; see `server/fight/application/TacticRules.ts`), and a one-line reason, which that robot fights with. The battle starts once everyone has locked in and Junie has answered (about 10–16 s; requests for all players run in parallel). If the prompting window ends first, the battle waits up to 25 s more for Junie (it starts as soon as Junie answers).
+
+- **Blocks only:** players who didn't write orders don't wait for Junie; their robot follows the blocks with the local planner, as before.
+- **Fallback:** if Junie isn't installed, isn't signed in, is too slow or returns something invalid, that robot uses the local rules (`LocalPlanner`), so the game always works, also offline.
+- **Setup:** install the Junie CLI, run `junie` once and choose **Continue with JetBrains account** (free Junie Lite works). The server finds Junie automatically (standalone install, `PATH`, or the copy installed by a JetBrains IDE) and logs `[junie] Robots are planned by Junie` on start. `JUNIE_PATH` points to a specific executable; `JUNIE_ENABLED=false` turns Junie off.
+- **Safety:** Junie runs in an empty temporary folder with instructions not to use tools, so it can't change project files.
+- Code: `server/fight/adapters/JuniePlanner.ts` (task, CLI call, answer validation) and `requestJuniePlan` in `server/lobby.ts`.
+
 ### Battle engine
 
 - `server/fight/` is the battle engine: arena, robots, weapons, action selection and beat resolution. `server/fight/application/battle.ts` runs beats for any number of robots; the multiplayer match (`server/match.ts`) and the single-screen preview (`src/fight/combatPreview.ts`) both use it.
 - The arena layout and spawn points for up to 4 players are in `server/fight/maps.ts`.
 - Pacing (prompting time, beat speed, quiz frequency, beat limit) is in `DEFAULT_MATCH_RULES` (`server/match.ts`); `STRATEGY_SECONDS`, `QUIZ_EVERY_BEATS` and `BEAT_MS` in `.env` override it.
-- Junie: plans currently come from `LocalPlanner` (`server/fight/adapters`). Each fighter's strategy and generated prompt sentence are in `room.match.fighters`, ready to send to Junie instead.
 
 The arena and customization preview render the same 3D mascot from `createMascotModel(player.look)` in `shared/mascotModel.ts`. The model returns triangle positions, normals, and material colors in world units, with Y up and the face pointing toward +Z. React can render it through `MascotModel` in `src/components`. For flat UI portraits, use `robotDataUrl(player.look)` from `shared/robotSvg.ts`.

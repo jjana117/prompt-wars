@@ -892,7 +892,7 @@ h2 {
   gap: 0.75rem;
 }
 
-.scoreboard li {
+.scoreboard > ol > li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
@@ -1279,7 +1279,7 @@ h2 {
   display: block;
 }
 
-.scoreboard ol {
+.scoreboard > ol {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1288,14 +1288,14 @@ h2 {
   gap: 0.75rem;
 }
 
-.scoreboard li {
+.scoreboard > ol > li {
   display: flex;
   align-items: center;
   gap: 0.75rem;
 }
 
-.scoreboard li.offline,
-.scoreboard li.knocked-out {
+.scoreboard > ol > li.offline,
+.scoreboard > ol > li.knocked-out {
   opacity: 0.5;
 }
 
@@ -1443,4 +1443,131 @@ h2 {
 
 .kick .icon {
   margin: auto;
+}
+
+/* ---------- Junie ---------- */
+
+.junie-status {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0;
+  color: #9af0c4;
+  font-weight: 600;
+  text-align: left;
+}
+
+.junie-status .icon {
+  margin-top: 2px;
+  color: #47e08c;
+}
+
+.junie-status.pending {
+  color: var(--muted);
+  align-items: center;
+}
+
+.hud-strategy .junie-status {
+  justify-content: flex-start;
+}
+
+.spinner-small {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+  flex: none;
+}
+
+.junie-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  margin-left: 0.4rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: rgb(71 224 140 / 0.15);
+  color: #6ff0a8;
+  font-size: 0.7rem;
+  font-weight: 800;
+  vertical-align: middle;
+}
+
+.plan-reason {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Free-text orders */
+.orders-input {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  padding: 0.7rem 0.8rem;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  outline: none;
+}
+
+.orders-input:focus {
+  border-color: var(--pink);
+}
+
+.orders-count {
+  display: block;
+  text-align: right;
+  font-size: 0.75rem;
+  margin-top: 0.2rem;
+}
+
+/* Junie's rules, with the one that decided the last move highlighted */
+.rule-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  counter-reset: rule;
+}
+
+.rule-list li {
+  counter-increment: rule;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+  border: 1px solid transparent;
+  transition:
+    background 0.2s ease,
+    color 0.2s ease;
+}
+
+.rule-list li::before {
+  content: counter(rule);
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-weight: 800;
+  color: #6ff0a8;
+  opacity: 0.7;
+}
+
+.rule-list li.active {
+  background: rgb(71 224 140 / 0.14);
+  border-color: rgb(71 224 140 / 0.45);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.rule-list li.active::before {
+  opacity: 1;
 }

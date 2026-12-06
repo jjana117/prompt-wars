@@ -1,10 +1,11 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { PublicMatchState, PublicPlayer, RoomState } from '../../shared/protocol.ts'
 import {
   copyStrategy,
   DEFAULT_STRATEGY,
   isStrategy,
   LOW_HEALTH,
+  MAX_CUSTOM_ORDERS,
   MAX_POSITIONING,
   PLAYSTYLES,
   POSITIONING,
@@ -50,6 +51,16 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.nickname
   const prompt = strategyToPrompt(draft, nameOf)
   const valid = isStrategy(draft, opponentIds)
+  const hasOrders = draft.customInstruction.trim().length > 0
+  const { saveDraft } = lobby
+  const locked = Boolean(myFighter?.strategyLocked)
+
+  // Keep the server up to date with the current selection, so it is locked in automatically when time runs out.
+  useEffect(() => {
+    if (locked || !valid) return
+    const timer = setTimeout(() => saveDraft(draft), 300)
+    return () => clearTimeout(timer)
+  }, [draft, valid, locked, saveDraft])
 
   const update = (patch: Partial<Strategy>) => setDraft((d) => ({ ...d, ...patch }))
   const togglePositioning = (id: Positioning) =>
@@ -63,7 +74,7 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const topbar = (
     <header className="match-topbar">
       <strong>Prompt your robot</strong>
-      <span className={`timer-pill mono${secondsLeft <= 5 ? ' urgent' : ''}`}>{formatSeconds(secondsLeft)}</span>
+      <span className={`timer-pill mono${secondsLeft <= 10 ? ' urgent' : ''}`}>{formatSeconds(secondsLeft)}</span>
     </header>
   )
 
@@ -76,6 +87,23 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
           <Icon name="lock" size={22} /> Strategy locked in
         </h1>
         <p className="prompt-text">“{prompt}”</p>
+        {myFighter.planner === 'junie-pending' && (
+          <p className="junie-status pending">
+            <span className="spinner spinner-small" /> Junie is turning your prompt into a battle plan…
+          </p>
+        )}
+        {myFighter.planner === 'junie' && (
+          <p className="junie-status">
+            <Icon name="sparkle" size={18} /> Junie turned your orders into rules
+          </p>
+        )}
+        {myFighter.planner === 'local' && (
+          <p className="hint">
+            {draft.customInstruction.trim()
+              ? "Junie couldn't plan in time, so your robot follows your blocks."
+              : 'Your robot follows your blocks. Add your own orders next time and Junie turns them into rules.'}
+          </p>
+        )}
         <p className="hint">
           Waiting for the others ({lockedIn}/{match.fighters.length}). The battle starts when everyone is ready or
           time runs out.
@@ -92,7 +120,9 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
       <section className="card prompt-preview" aria-live="polite">
         <span className="eyebrow">Your prompt for Junie</span>
         <p className="prompt-text">“{prompt}”</p>
-        <p className="hint">You lock it in once, for the whole battle.</p>
+        <p className="hint">
+          Lock it in when you're ready. When time runs out, whatever you've picked is locked in for you.
+        </p>
       </section>
 
       <BlockGroup title="Playstyle">
@@ -174,6 +204,25 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
           )
         })}
       </BlockGroup>
+
+      <fieldset className="block-group">
+        <legend>
+          Your own orders <span className="hint">optional · Junie turns them into rules</span>
+        </legend>
+        <textarea
+          className="orders-input"
+          value={draft.customInstruction}
+          maxLength={MAX_CUSTOM_ORDERS}
+          rows={3}
+          placeholder="e.g. Hide behind walls until someone is weak, then finish them with bombs"
+          onChange={(e) => update({ customInstruction: e.target.value })}
+        />
+        <span className="orders-count hint">
+          {hasOrders ? 'Junie will plan your robot from these orders' : 'Without orders, your robot just follows the blocks'}
+          {' · '}
+          {[...draft.customInstruction].length}/{MAX_CUSTOM_ORDERS}
+        </span>
+      </fieldset>
 
       <footer className="action-bar">
         <button className="btn btn-primary btn-with-icon" disabled={!valid || lobby.busy || !lobby.connected} onClick={lockIn}>

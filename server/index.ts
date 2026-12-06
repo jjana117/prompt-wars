@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { Server } from 'socket.io'
 import type { ServerConfig } from '../shared/protocol.ts'
 import { channel, registerLobby, type GameServer } from './lobby.ts'
+import { findJunie, JuniePlanner } from './fight/adapters/JuniePlanner.ts'
 import { getLanAddress, getPublicUrl } from './network.ts'
 import { QuizCoordinator } from './quiz/QuizCoordinator.ts'
 import { registerQuizHandlers } from './quiz/registerQuizHandlers.ts'
@@ -63,6 +64,15 @@ const quizzes = new QuizCoordinator({
   },
 })
 
+// Junie turns each player's prompt into their robot's plan. Set JUNIE_ENABLED=false to always use the local rules.
+const junieCommand = process.env.JUNIE_ENABLED === 'false' ? null : findJunie()
+const junie = junieCommand ? new JuniePlanner({ command: junieCommand, timeoutMs: envInt('JUNIE_TIMEOUT_MS') }) : null
+console.log(
+  junie
+    ? `[junie] Robots are planned by Junie (${junieCommand})`
+    : '[junie] Junie CLI not found (or disabled): robots use the local planner. Set JUNIE_PATH to enable Junie.',
+)
+
 registerQuizHandlers(io, rooms, quizzes)
 const lobby = registerLobby(io, rooms, {
   onGameStart: (room) => {
@@ -72,6 +82,7 @@ const lobby = registerLobby(io, rooms, {
   onQuizBreak: (roomCode, playerIds, resume) => quizzes.runRound(roomCode, playerIds, resume),
   onBattleEnd: (roomCode) => quizzes.stopRoom(roomCode),
   onRoomClosed: (roomCode) => quizzes.stopRoom(roomCode),
+  planWithJunie: junie ? (request) => junie.plan(request) : undefined,
 })
 
 httpServer.listen(PORT, () => {

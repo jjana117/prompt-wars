@@ -9,6 +9,7 @@ import type { WeaponId } from '../domain/combatRules.ts'
 import type { CombatAction, CombatEvent, Position } from '../domain/combatTypes.ts'
 import { ActionSelector } from './ActionSelector.ts'
 import type { StrategySelection, TacticalPlan } from './strategy.ts'
+import { evaluateRules, type TacticRule } from './TacticRules.ts'
 
 export const BEATS_PER_ROUND = 3
 
@@ -34,6 +35,12 @@ export interface BattleState {
   readonly strategies: ReadonlyMap<string, StrategySelection>
   /** Plans locked for the current round of three beats; null between rounds. */
   readonly roundPlans: ReadonlyMap<string, TacticalPlan> | null
+  /** Plans chosen elsewhere (e.g. by Junie) that replace the LocalPlanner for those robots. */
+  readonly planOverrides?: ReadonlyMap<string, TacticalPlan>
+  /** Conditional rules (e.g. written by Junie) checked every beat before the regular tactics. */
+  readonly ruleSets?: ReadonlyMap<string, readonly TacticRule[]>
+  /** Which rule (index) decided each robot's action in the last beat. */
+  readonly ruleHits?: ReadonlyMap<string, number>
 }
 
 export interface BattleResult {
@@ -70,13 +77,31 @@ export function updateBattleStrategy(state: BattleState, robotId: string, select
   return { ...state, strategies: new Map(state.strategies).set(robotId, selection) }
 }
 
+/**
+ * Uses this plan for the robot from the next round on, instead of planning from its strategy locally,
+ * and (optionally) conditional rules that are checked every beat.
+ */
+export function setBattlePlan(
+  state: BattleState,
+  robotId: string,
+  plan: TacticalPlan,
+  rules: readonly TacticRule[] = [],
+): BattleState {
+  if (!state.strategies.has(robotId)) return state
+  return {
+    ...state,
+    planOverrides: new Map(state.planOverrides).set(robotId, plan),
+    ruleSets: new Map(state.ruleSets).set(robotId, rules),
+  }
+}
+
 /** Locks every robot's plan for the next three beats. */
 export function startBattleRound(state: BattleState, beatLimit: number): BattleState {
   if (state.roundPlans || battleResult(state, beatLimit)) return state
 
   const roundPlans = new Map<string, TacticalPlan>()
   for (const [robotId, strategy] of state.strategies) {
-    roundPlans.set(robotId, planner.plan(strategy))
+    roundPlans.set(robotId, state.planOverrides?.get(robotId) ?? planner.plan(strategy))
   }
 
   return {
@@ -94,9 +119,26 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
   if (!roundPlans) return state
 
   const actions = new Map<string, CombatAction>()
+  const ruleHits = new Map<string, number>()
   for (const robot of robots) {
     const plan = roundPlans.get(robot.id)
     if (!plan) continue
+
+    // The robot's own rules come first; if none applies, the regular tactics decide.
+    const rules = state.ruleSets?.get(robot.id)
+    const decision = rules?.length
+      ? evaluateRules(arena, robots, robot, rules, {
+          beat: state.beat,
+          unusedShield: state.unusedShields.has(robot.id),
+          defaultTarget: plan.target,
+          defaultWeapon: plan.preferredWeapon,
+        })
+      : null
+    if (decision) {
+      actions.set(robot.id, decision.action)
+      ruleHits.set(robot.id, decision.ruleIndex)
+      continue
+    }
 
     const movement = state.movements.get(robot.id)
     const clash = state.events.find((event) =>
@@ -147,6 +189,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     beat,
     roundBeat,
     roundPlans: complete ? null : roundPlans,
+    ruleHits,
   }
 }
 
@@ -162,7 +205,11 @@ export function removeBattleRobot(state: BattleState, robotId: string): BattleSt
   strategies.delete(robotId)
   const roundPlans = state.roundPlans && new Map(state.roundPlans)
   roundPlans?.delete(robotId)
-  return { ...state, robots: state.robots.filter((robot) => robot.id !== robotId), strategies, roundPlans }
+  const planOverrides = new Map(state.planOverrides)
+  planOverrides.delete(robotId)
+  const ruleSets = new Map(state.ruleSets)
+  ruleSets.delete(robotId)
+  return { ...state, robots: state.robots.filter((robot) => robot.id !== robotId), strategies, roundPlans, planOverrides, ruleSets }
 }
 
 export function battleResult({ beat, robots }: Pick<BattleState, 'beat' | 'robots'>, beatLimit: number): BattleResult | null {

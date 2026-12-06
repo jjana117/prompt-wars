@@ -8,12 +8,14 @@ import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
 import { BattleCanvas } from '../fight/BattleCanvas.tsx'
+import { RuleList } from '../player/BattleHud.tsx'
 import type { Lobby } from '../lobby/useLobby.ts'
 
 /** The big screen during a match: the live battle, everyone's health, and what phase the match is in. */
 export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: RoomState; match: PublicMatchState }) {
   const secondsLeft = useCountdown(match.phase === 'strategy' ? match.phaseEndsAt : null, lobby.clockOffset)
   const lockedIn = match.fighters.filter((f) => f.strategyLocked).length
+  const planning = match.fighters.filter((f) => f.planner === 'junie-pending').length
   const nameOf = (id: string) => room.players.find((p) => p.id === id)?.nickname ?? 'Someone'
   const frame = useFrameWithMascots(match.frame, room)
   // A new array arrives with every update; the canvas restarts Phaser when `rows` changes, so keep it stable.
@@ -61,9 +63,13 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
           <BattleCanvas rows={rows} frame={frame} />
           {match.phase === 'strategy' && (
             <div className="arena-overlay">
-              <p className="arena-overlay-title">Players are prompting their robots…</p>
+              <p className="arena-overlay-title">
+                {match.waitingForJunie ? 'Junie is finishing the battle plans…' : 'Players are prompting their robots…'}
+              </p>
               <p className="hint">
-                {lockedIn}/{match.fighters.length} strategies locked in · the battle starts in {secondsLeft}s
+                {lockedIn}/{match.fighters.length} strategies locked in
+                {planning > 0 && ` · Junie is planning ${planning} robot${planning === 1 ? '' : 's'}`}
+                {!match.waitingForJunie && ` · the battle starts in ${formatSeconds(secondsLeft)} at the latest`}
               </p>
             </div>
           )}
@@ -102,12 +108,25 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
                         {match.result?.winnerId === fighter.playerId && <Icon name="trophy" size={15} className="inline-icon" />}
                         {player.nickname}
                         {match.phase === 'strategy' && (
-                          <span className="hint">{fighter.strategyLocked ? ' · locked in' : ' · prompting…'}</span>
+                          <span className="hint">
+                            {fighter.planner === 'junie-pending'
+                              ? ' · Junie is planning…'
+                              : fighter.strategyLocked
+                                ? ' · locked in'
+                                : ' · prompting…'}
+                          </span>
+                        )}
+                        {fighter.planner === 'junie' && (
+                          <span className="junie-badge" title="Planned by Junie">
+                            <Icon name="sparkle" size={12} /> Junie
+                          </span>
                         )}
                         {fighter.hp <= 0 && <span className="hint"> · knocked out</span>}
                         {!player.connected && <span className="hint"> · offline</span>}
                       </span>
                       <HealthBar hp={fighter.hp} maxHp={fighter.maxHp} size="large" showLabel />
+                      {fighter.planReason && <span className="plan-reason">“{fighter.planReason}”</span>}
+                      {fighter.planRules.length > 0 && <RuleList rules={fighter.planRules} active={fighter.activeRule} />}
                     </div>
                   </li>
                 )

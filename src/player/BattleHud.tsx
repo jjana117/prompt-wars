@@ -59,6 +59,12 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
         <section className="card hud-strategy">
           <span className="eyebrow">Your strategy</span>
           <p className="prompt-text">“{strategyToPrompt(strategy, nameOf)}”</p>
+          {myFighter?.planner === 'junie' && myFighter.planReason && (
+            <p className="junie-status">
+              <Icon name="sparkle" size={16} /> <span>Junie's plan: {myFighter.planReason}</span>
+            </p>
+          )}
+          {myFighter && myFighter.planRules.length > 0 && <RuleList rules={myFighter.planRules} active={myFighter.activeRule} />}
         </section>
       )}
 
@@ -78,6 +84,19 @@ export function BattleHud({ lobby, room, me, match, quizOpen }: Props) {
         })}
       </section>
     </main>
+  )
+}
+
+/** Junie's rules for a robot, with the one that decided its last move highlighted. */
+export function RuleList({ rules, active }: { rules: string[]; active: number | null }) {
+  return (
+    <ol className="rule-list">
+      {rules.map((rule, i) => (
+        <li key={i} className={i === active ? 'active' : ''}>
+          {rule}
+        </li>
+      ))}
+    </ol>
   )
 }
 

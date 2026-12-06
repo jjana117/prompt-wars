@@ -4,7 +4,7 @@
 
 import type { BattleFrame } from '../shared/battle.ts'
 import type { MatchPhase, PublicMatchState } from '../shared/protocol.ts'
-import { copyStrategy, DEFAULT_STRATEGY, isStrategy, strategyToPrompt, type Strategy } from '../shared/strategy.ts'
+import { cleanOrders, copyStrategy, DEFAULT_STRATEGY, isStrategy, strategyToPrompt, type Strategy } from '../shared/strategy.ts'
 import { RoomError } from './errors.ts'
 import {
   advanceBattle,
@@ -12,6 +12,7 @@ import {
   createBattle,
   healBattleRobot,
   removeBattleRobot,
+  setBattlePlan,
   startBattleRound,
   updateBattleStrategy,
   type BattleResult,
@@ -20,9 +21,13 @@ import {
 import { Arena } from './fight/domain/Arena.ts'
 import { STARTING_HP } from './fight/domain/combatRules.ts'
 import { SWITCHYARD } from './fight/maps.ts'
+import type { JuniePlan } from './fight/adapters/JuniePlanner.ts'
 
 export interface MatchRules {
-  /** The prompting window before the battle. Strategies are final after it. */
+  /**
+   * The longest the prompting window can last. It ends early once everyone has locked in; at the end, whatever
+   * each player has selected is locked in for them.
+   */
   strategyMs: number
   /** Time between battle beats. */
   beatMs: number
@@ -34,7 +39,7 @@ export interface MatchRules {
 }
 
 export const DEFAULT_MATCH_RULES: MatchRules = {
-  strategyMs: 15_000,
+  strategyMs: 180_000,
   beatMs: 1_350,
   quizEveryBeats: 6,
   beatLimit: 60,
@@ -48,7 +53,17 @@ export interface Fighter {
   /** Natural-language prompt built from the strategy (input for Junie). */
   prompt: string | null
   strategyLocked: boolean
+  /** Who plans this robot: Junie (from the prompt), the local rules, or Junie is still thinking. */
+  planner: PlannerStatus
+  /** Junie's one-sentence explanation of its plan. */
+  planReason: string | null
+  /** Short descriptions of Junie's rules for this robot. */
+  planRules: string[]
+  /** What the player has selected so far (synced from the phone), locked in automatically when time runs out. */
+  draft: Strategy | null
 }
+
+export type PlannerStatus = 'local' | 'junie-pending' | 'junie'
 
 export interface Match {
   round: number
@@ -60,6 +75,8 @@ export interface Match {
   battle: BattleState
   /** The battle is paused while the Brain Boost quiz runs. */
   pausedForQuiz: boolean
+  /** The prompting window is over, but the battle waits a little longer for Junie's plans. */
+  waitingForJunie: boolean
   result: BattleResult | null
   rewardedQuizRounds: Set<string>
   lastReward: PublicMatchState['lastReward']
@@ -75,16 +92,24 @@ export function createMatch(playerIds: readonly string[], now: number, rules: Ma
     phase: 'strategy',
     phaseEndsAt: now + rules.strategyMs,
     fighters: new Map(
-      playerIds.map((playerId) => [playerId, { playerId, strategy: null, prompt: null, strategyLocked: false }]),
+      playerIds.map((playerId) => [
+        playerId,
+        { playerId, strategy: null, prompt: null, strategyLocked: false, planner: 'local', planReason: null, planRules: [], draft: null },
+      ]),
     ),
     arena,
     arenaRows: SWITCHYARD.rows,
     battle: createBattle(arena, playerIds, strategies),
     pausedForQuiz: false,
+    waitingForJunie: false,
     result: null,
     rewardedQuizRounds: new Set(),
     lastReward: null,
   }
+}
+
+function opponentsOf(match: Match, playerId: string): string[] {
+  return [...match.fighters.keys()].filter((id) => id !== playerId)
 }
 
 export function lockStrategy(
@@ -97,20 +122,74 @@ export function lockStrategy(
   if (!fighter) throw new RoomError("You're not in this match.")
   if (match.phase !== 'strategy') throw new RoomError('The battle has already started.')
   if (fighter.strategyLocked) throw new RoomError('Your strategy is already locked in.')
-  const opponents = [...match.fighters.keys()].filter((id) => id !== playerId)
-  if (!isStrategy(strategy, opponents)) throw new RoomError('That strategy is not valid.')
+  if (!isStrategy(strategy, opponentsOf(match, playerId))) throw new RoomError('That strategy is not valid.')
   fighter.strategy = copyStrategy(strategy)
   fighter.prompt = strategyToPrompt(fighter.strategy, playerName)
   fighter.strategyLocked = true
+}
+
+/** Remembers what the player has selected so far. Invalid drafts are ignored. */
+export function saveDraft(match: Match, playerId: string, strategy: unknown): void {
+  const fighter = match.fighters.get(playerId)
+  if (!fighter || fighter.strategyLocked || match.phase !== 'strategy') return
+  if (isStrategy(strategy, opponentsOf(match, playerId))) fighter.draft = copyStrategy(strategy)
+}
+
+/** Time's up: locks in each remaining player's current selection. Returns who was locked in. */
+export function lockDrafts(match: Match, playerName: (id: string) => string | undefined): string[] {
+  const locked: string[] = []
+  for (const fighter of match.fighters.values()) {
+    if (fighter.strategyLocked || !fighter.draft) continue
+    lockStrategy(match, fighter.playerId, fighter.draft, playerName)
+    locked.push(fighter.playerId)
+  }
+  return locked
+}
+
+/** Junie is only asked when the player wrote their own orders; the blocks alone are planned locally. */
+export function wantsJunie(fighter: Fighter): boolean {
+  return Boolean(fighter.strategyLocked && fighter.strategy && cleanOrders(fighter.strategy.customInstruction))
 }
 
 export function allStrategiesLocked(match: Match): boolean {
   return [...match.fighters.values()].every((f) => f.strategyLocked)
 }
 
+/** Some robot is still waiting for Junie's plan. */
+export function plansPending(match: Match): boolean {
+  return [...match.fighters.values()].some((f) => f.planner === 'junie-pending')
+}
+
+/** Ready to fight: everyone locked in and Junie has answered for everyone it was asked about. */
+export function readyForBattle(match: Match): boolean {
+  return allStrategiesLocked(match) && !plansPending(match)
+}
+
+export function markPlanPending(match: Match, playerId: string): void {
+  const fighter = match.fighters.get(playerId)
+  if (fighter) fighter.planner = 'junie-pending'
+}
+
+/** Stores Junie's answer (or null if Junie failed): the robot then fights with Junie's plan, or the local rules. */
+export function applyJuniePlan(match: Match, playerId: string, result: JuniePlan | null): void {
+  const fighter = match.fighters.get(playerId)
+  if (!fighter || fighter.planner !== 'junie-pending') return
+  if (result) {
+    fighter.planner = 'junie'
+    fighter.planReason = result.reason || null
+    fighter.planRules = result.rules.map((rule) => rule.label)
+    match.battle = setBattlePlan(match.battle, playerId, result.plan, result.rules)
+  } else {
+    fighter.planner = 'local'
+  }
+}
+
 export function startBattle(match: Match, now: number, rules: MatchRules, playerName: (id: string) => string | undefined): void {
   match.phase = 'battle'
   match.pausedForQuiz = false
+  match.waitingForJunie = false
+  // Junie didn't answer in time: those robots use the local rules.
+  for (const fighter of match.fighters.values()) if (fighter.planner === 'junie-pending') fighter.planner = 'local'
   // The battle has no fixed end time (it ends on a knockout); this is the latest it can end, ignoring quiz pauses.
   match.phaseEndsAt = now + rules.beatLimit * rules.beatMs
   for (const fighter of match.fighters.values()) {
@@ -198,6 +277,7 @@ export function toPublicMatch(match: Match, now: number, look: FighterLook): Pub
     phaseEndsAt: match.phaseEndsAt,
     serverTime: now,
     pausedForQuiz: match.pausedForQuiz,
+    waitingForJunie: match.waitingForJunie,
     lastReward: match.lastReward,
     result: match.result && { winnerId: match.result.winnerId, reason: match.result.reason },
     arenaRows: match.arenaRows,
@@ -207,6 +287,12 @@ export function toPublicMatch(match: Match, now: number, look: FighterLook): Pub
       hp: hpOf(f.playerId),
       maxHp: STARTING_HP,
       strategyLocked: f.strategyLocked,
+      planner: f.planner,
+      // Junie's explanation reveals the strategy, so it's only shared once the battle has started.
+      planReason: match.phase === 'strategy' ? null : f.planReason,
+      planRules: match.phase === 'strategy' ? [] : f.planRules,
+      // The rule that decided this robot's last action, if any.
+      activeRule: match.battle.ruleHits?.get(f.playerId) ?? null,
     })),
   }
 }
