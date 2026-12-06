@@ -30,7 +30,9 @@ export function registerQuizHandlers(io: GameServer, rooms: RoomManager, coordin
       return room && room.hostSocketId === socket.id ? room : null
     }
 
+    // Messages from a modified client may come without a reply callback; calling it anyway would crash the server.
     socket.on('quiz:sync', (ack) => {
+      if (typeof ack !== 'function') return
       const roomCode = activeRoom()?.room.code ?? hostedRoom()?.code
       const result: Result<PublicQuizRoundState | null> = roomCode
         ? { ok: true, data: coordinator.getState(roomCode) }
@@ -39,6 +41,7 @@ export function registerQuizHandlers(io: GameServer, rooms: RoomManager, coordin
     })
 
     socket.on('quiz:answer', (payload, ack) => {
+      if (typeof ack !== 'function') return
       const seat = activeRoom()
       if (!seat || seat.room.phase !== 'in-game') {
         ack({ ok: false, error: "You're not in an active match." })

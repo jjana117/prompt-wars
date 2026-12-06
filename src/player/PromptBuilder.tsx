@@ -7,6 +7,7 @@ import {
   LOW_HEALTH,
   MAX_CUSTOM_ORDERS,
   MAX_POSITIONING,
+  ordersProblem,
   PLAYSTYLES,
   POSITIONING,
   strategyToPrompt,
@@ -52,6 +53,7 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const prompt = strategyToPrompt(draft, nameOf)
   const valid = isStrategy(draft, opponentIds)
   const hasOrders = draft.customInstruction.trim().length > 0
+  const ordersIssue = ordersProblem(draft.customInstruction)
   const { saveDraft } = lobby
   const locked = Boolean(myFighter?.strategyLocked)
 
@@ -216,6 +218,11 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
             placeholder="e.g. Use paper airplanes from afar, then switch to the pan up close"
             onChange={(e) => update({ customInstruction: e.target.value })}
           />
+          {ordersIssue && (
+            <span className="orders-problem" role="alert">
+              {ordersIssue}
+            </span>
+          )}
           <span className="orders-count hint">
             {hasOrders ? 'Junie will plan your robot from these orders' : 'Your robot follows your choices above'}
             {' · '}

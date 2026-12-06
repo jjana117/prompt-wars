@@ -1093,7 +1093,13 @@ h2 {
   margin-bottom: 0.25rem;
 }
 
-.prompt-extra-content > .orders-count {
+.prompt-extra-content > .orders-problem {
+  color: #ff8a8a;
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.orders-count {
   margin-bottom: 0.8rem;
 }
 

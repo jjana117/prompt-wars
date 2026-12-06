@@ -142,3 +142,43 @@ test('host screen + two phones: start, lock strategies, battle pauses for a shar
     await new Promise<void>((resolve) => io.close(() => resolve()))
   }
 })
+
+test('quiz messages without a reply callback are ignored instead of crashing the server', { timeout: 5_000 }, async () => {
+  const httpServer = createServer()
+  const io: GameServer = new Server(httpServer)
+  const rooms = new RoomManager()
+  registerLobby(io, rooms)
+  registerQuizHandlers(io, rooms, new QuizCoordinator({ publish: () => {} }))
+  // Before the fix, calling the missing callback threw inside the server and took the whole process down.
+  const crashes: unknown[] = []
+  const onCrash = (error: unknown) => crashes.push(error)
+  process.on('uncaughtException', onCrash)
+  let client: TestClient | undefined
+
+  try {
+    await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+    const address = httpServer.address()
+    assert.ok(address && typeof address !== 'string')
+    const socket: TestClient = createClient(`http://127.0.0.1:${address.port}`, { autoConnect: false, transports: ['websocket'] })
+    client = socket
+    await new Promise<void>((resolve, reject) => {
+      socket.once('connect', resolve)
+      socket.once('connect_error', reject)
+      socket.connect()
+    })
+
+    // A modified client can send these without the reply callback the real app always passes.
+    const raw = socket as unknown as { emit: (event: string, ...args: unknown[]) => void }
+    raw.emit('quiz:sync')
+    raw.emit('quiz:answer', { roundId: 'round', choiceId: 'choice' })
+
+    // The server is still there and answers the next request.
+    const created = await socket.timeout(2_000).emitWithAck('host:create')
+    assert.ok(created.ok)
+    assert.deepEqual(crashes, [])
+  } finally {
+    process.off('uncaughtException', onCrash)
+    client?.disconnect()
+    await new Promise<void>((resolve) => io.close(() => resolve()))
+  }
+})

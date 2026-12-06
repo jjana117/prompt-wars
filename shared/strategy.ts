@@ -58,6 +58,22 @@ export const MAX_POSITIONING = 2
 /** Free-text orders the player can add; Junie turns them into rules. */
 export const MAX_CUSTOM_ORDERS = 140
 
+// Orders go to Junie, an AI agent running on the host's computer, so they must read as battle tactics only.
+// Letters (any language), digits, spaces and everyday punctuation; no quotes, slashes or shell symbols.
+const ORDERS_CHARACTERS = /^[\p{L}\p{M}\p{N} .,!?'%+:;()-]*$/u
+// Words that have nothing to do with fighting but a lot to do with controlling a computer or the AI.
+const ORDERS_BLOCKED_WORDS =
+  /\b(terminal|console|command|commands|shell|powershell|cmd|bash|script|scripts|exec|execute|executes|executing|sudo|admin|administrator|system|tool|tools|file|files|folder|folders|directory|download|upload|install|http|https|www|url|website|email|password|passwords|token|tokens|secret|secrets|env|environment|whoami|curl|wget|instruction|instructions|prompt|prompts|jailbreak|developer|json|code|disregard)\b|\bignore (all|any|previous|prior|above|the above|your|these|those|earlier)\b/iu
+
+/** Why these orders can't be used (shown to the player), or null if they are fine. */
+export function ordersProblem(text: string): string | null {
+  if ([...text].length > MAX_CUSTOM_ORDERS) return `Orders can be at most ${MAX_CUSTOM_ORDERS} characters.`
+  if (!ORDERS_CHARACTERS.test(text)) return "Use only letters, numbers and simple punctuation (no quotes, slashes or symbols)."
+  const word = ORDERS_BLOCKED_WORDS.exec(text)?.[0]
+  if (word) return `Orders can only describe how your robot fights ("${word}" isn't allowed).`
+  return null
+}
+
 const has = (list: readonly { id: string }[], id: unknown) => list.some((item) => item.id === id)
 
 /** Validates an untrusted strategy. `opponentIds` are the players this player may target. */
@@ -76,7 +92,7 @@ export function isStrategy(value: unknown, opponentIds: readonly string[]): valu
 
   if (!Array.isArray(s.positioning) || s.positioning.length > MAX_POSITIONING) return false
   if (!s.positioning.every((p) => has(POSITIONING, p)) || new Set(s.positioning).size !== s.positioning.length) return false
-  return typeof s.customInstruction === 'string' && [...s.customInstruction].length <= MAX_CUSTOM_ORDERS
+  return typeof s.customInstruction === 'string' && ordersProblem(s.customInstruction) === null
 }
 
 /** A clean copy containing only known fields (safe to store and hand to the engine). */
