@@ -30,7 +30,7 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
     <main className="host-screen host-match">
       <header className="host-header">
         <div>
-          <span className="eyebrow">Prompt Wars</span>
+          <span className="eyebrow">JetBrains Prompt Wars</span>
           <h1 className="phase-title">{title}</h1>
         </div>
         {match.phase === 'strategy' && (

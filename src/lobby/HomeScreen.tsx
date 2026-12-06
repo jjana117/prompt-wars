@@ -34,7 +34,8 @@ export function HomeScreen({ lobby, inviteCode, onJoined }: Props) {
     <main className="screen home">
       <header className="hero">
         <RobotAvatar look={profile.look} size={120} className="bob" />
-        <h1 className="logo">Prompt Wars</h1>
+        {/* A non-breaking space keeps "Prompt Wars" together when the name wraps on narrow phones. */}
+        <h1 className="logo">{'JetBrains Prompt Wars'}</h1>
         <p className="tagline">Build the prompt. Command the robot. Win the arena.</p>
       </header>
 
