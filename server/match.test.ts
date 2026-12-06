@@ -22,7 +22,7 @@ const look = { name: (id: string) => names[id] ?? id, color: () => 0xff318c }
 const aggressive: Strategy = {
   playstyle: 'aggressive',
   target: { kind: 'weakest' },
-  preferredWeapon: 'laser',
+  preferredWeapon: 'slingshot',
   lowHealth: 'seek-cover',
   positioning: ['dodge'],
   customInstruction: '',
@@ -56,7 +56,7 @@ describe('match', () => {
     assert.equal(allStrategiesLocked(match), false)
     assert.equal(
       match.fighters.get('a')!.prompt,
-      'Play aggressively, prioritize the weakest enemy, prefer laser attacks, and retreat to cover when your health is low. Also dodge incoming sniper shots.',
+      'Play aggressively, prioritize the weakest enemy, prefer to use a slingshot, and retreat to cover when your health is low. Also choose safer tiles when moving.',
     )
     lockStrategy(match, 'b', { ...DEFAULT_STRATEGY, target: { kind: 'specific', robotId: 'a' } }, nameOf)
     assert.match(match.fighters.get('b')!.prompt!, /prioritize Ana/)
@@ -76,16 +76,16 @@ describe('match', () => {
 
   it('feeds the locked strategies to the battle engine', () => {
     const match = createMatch(['a', 'b'], 0, rules)
-    lockStrategy(match, 'a', { ...aggressive, preferredWeapon: 'sniper' }, nameOf)
+    lockStrategy(match, 'a', { ...aggressive, preferredWeapon: 'paper-plane' }, nameOf)
     startBattle(match, 0, rules, nameOf)
-    assert.equal(match.battle.strategies.get('a')!.preferredWeapon, 'sniper')
+    assert.equal(match.battle.strategies.get('a')!.preferredWeapon, 'paper-plane')
     assert.deepEqual(match.fighters.get('b')!.strategy, DEFAULT_STRATEGY)
   })
 
   it('pauses for a quiz every few beats and keeps fighting until one robot is left', () => {
     const match = createMatch(['a', 'b'], 0, rules)
     lockStrategy(match, 'a', aggressive, nameOf)
-    lockStrategy(match, 'b', { ...aggressive, preferredWeapon: 'bomb' }, nameOf)
+    lockStrategy(match, 'b', { ...aggressive, preferredWeapon: 'pan' }, nameOf)
     startBattle(match, 0, rules, nameOf)
     const quizBeats: number[] = []
     let outcome
@@ -151,7 +151,7 @@ describe('strategy validation', () => {
   it('builds readable prompts', () => {
     assert.equal(
       strategyToPrompt(DEFAULT_STRATEGY, nameOf),
-      'Play a balanced game, prioritize the closest enemy, prefer laser attacks, and hold your position when your health is low.',
+      'Play a balanced game, prioritize the closest enemy, prefer to use a slingshot, and hold your position when your health is low.',
     )
   })
 })

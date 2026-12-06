@@ -129,60 +129,9 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
       {topbar}
       {!lobby.connected && <div className="banner">Connection lost. Reconnecting…</div>}
 
-      <section className="card prompt-preview" aria-live="polite">
-        <span className="eyebrow">Your prompt for Junie</span>
-        <p className="prompt-text">“{prompt}”</p>
-        <p className="hint">
-          Lock it in when you're ready. When time runs out, whatever you've picked is locked in for you.
-        </p>
-      </section>
+      <p className="prompt-intro">Pick a weapon and fighting style, then lock in.</p>
 
-      <BlockGroup title="Playstyle">
-        {PLAYSTYLES.map((p) => (
-          <Block key={p.id} id={p.id} label={p.name} selected={draft.playstyle === p.id} onClick={() => update({ playstyle: p.id })} />
-        ))}
-      </BlockGroup>
-
-      <BlockGroup title="Target">
-        {TARGETS.map((t) => (
-          <Block
-            key={t.id}
-            id={t.id}
-            label={t.name}
-            selected={draft.target.kind === t.id}
-            disabled={t.id === 'specific' && opponents.length === 0}
-            onClick={() =>
-              update({
-                target:
-                  t.id === 'specific'
-                    ? { kind: 'specific', robotId: draft.target.kind === 'specific' ? draft.target.robotId : opponentIds[0] }
-                    : { kind: t.id },
-              })
-            }
-          />
-        ))}
-      </BlockGroup>
-      {draft.target.kind === 'specific' && (
-        <div className="target-picker" role="group" aria-label="Choose a player to target">
-          {opponents.map((p) => {
-            const selected = draft.target.kind === 'specific' && draft.target.robotId === p.id
-            return (
-              <button
-                key={p.id}
-                type="button"
-                className={`option${selected ? ' selected' : ''}`}
-                aria-pressed={selected}
-                onClick={() => update({ target: { kind: 'specific', robotId: p.id } })}
-              >
-                <RobotAvatar look={p.look} size={44} />
-                <span>{p.nickname}</span>
-              </button>
-            )
-          })}
-        </div>
-      )}
-
-      <BlockGroup title="Weapon preference">
+      <BlockGroup title="Weapon">
         {WEAPONS.map((w) => (
           <Block
             key={w.id}
@@ -195,48 +144,104 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
         ))}
       </BlockGroup>
 
-      <BlockGroup title="When your health is low">
-        {LOW_HEALTH.map((l) => (
-          <Block key={l.id} id={l.id} label={l.name} selected={draft.lowHealth === l.id} onClick={() => update({ lowHealth: l.id })} />
+      <BlockGroup title="Fighting style">
+        {PLAYSTYLES.map((p) => (
+          <Block key={p.id} id={p.id} label={p.name} selected={draft.playstyle === p.id} onClick={() => update({ playstyle: p.id })} />
         ))}
       </BlockGroup>
 
-      <BlockGroup title="Movement" hint={`optional · up to ${MAX_POSITIONING}`}>
-        {POSITIONING.map((m) => {
-          const selected = draft.positioning.includes(m.id)
-          return (
-            <Block
-              key={m.id}
-              id={m.id}
-              label={m.name}
-              selected={selected}
-              disabled={!selected && draft.positioning.length >= MAX_POSITIONING}
-              onClick={() => togglePositioning(m.id)}
-            />
-          )
-        })}
-      </BlockGroup>
+      <details className="prompt-extra">
+        <summary><span>More tactics</span> <span>Optional · target, health, movement</span></summary>
+        <div className="prompt-extra-content">
+          <BlockGroup title="Target">
+            {TARGETS.map((t) => (
+              <Block
+                key={t.id}
+                id={t.id}
+                label={t.name}
+                selected={draft.target.kind === t.id}
+                disabled={t.id === 'specific' && opponents.length === 0}
+                onClick={() =>
+                  update({
+                    target:
+                      t.id === 'specific'
+                        ? { kind: 'specific', robotId: draft.target.kind === 'specific' ? draft.target.robotId : opponentIds[0] }
+                        : { kind: t.id },
+                  })
+                }
+              />
+            ))}
+          </BlockGroup>
+          {draft.target.kind === 'specific' && (
+            <div className="target-picker" role="group" aria-label="Choose a player to target">
+              {opponents.map((p) => {
+                const selected = draft.target.kind === 'specific' && draft.target.robotId === p.id
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className={`option${selected ? ' selected' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => update({ target: { kind: 'specific', robotId: p.id } })}
+                  >
+                    <RobotAvatar look={p.look} size={44} />
+                    <span>{p.nickname}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
 
-      <fieldset className="block-group">
-        <legend>
-          Your own orders <span className="hint">optional · Junie adds them to your robot's code</span>
-        </legend>
-        <textarea
-          className={`orders-input${ordersCheck.ok ? '' : ' invalid'}`}
-          value={draft.customInstruction}
-          maxLength={MAX_CUSTOM_ORDERS}
-          rows={3}
-          placeholder="e.g. Hide behind walls until someone is weak, then finish them with bombs"
-          aria-invalid={!ordersCheck.ok}
-          onChange={(e) => update({ customInstruction: e.target.value })}
-        />
-        {!ordersCheck.ok && <p className="orders-error">{ordersCheck.reason}</p>}
-        <span className="orders-count hint">
-          {hasOrders ? 'Junie writes code for your robot from your blocks and these orders' : 'Without orders, Junie writes code from your blocks'}
-          {' · '}
-          {[...draft.customInstruction].length}/{MAX_CUSTOM_ORDERS}
-        </span>
-      </fieldset>
+          <BlockGroup title="When your health is low">
+            {LOW_HEALTH.map((l) => (
+              <Block key={l.id} id={l.id} label={l.name} selected={draft.lowHealth === l.id} onClick={() => update({ lowHealth: l.id })} />
+            ))}
+          </BlockGroup>
+
+          <BlockGroup title="Movement" hint={`optional · up to ${MAX_POSITIONING}`}>
+            {POSITIONING.map((m) => {
+              const selected = draft.positioning.includes(m.id)
+              return (
+                <Block
+                  key={m.id}
+                  id={m.id}
+                  label={m.name}
+                  selected={selected}
+                  disabled={!selected && draft.positioning.length >= MAX_POSITIONING}
+                  onClick={() => togglePositioning(m.id)}
+                />
+              )
+            })}
+          </BlockGroup>
+        </div>
+      </details>
+
+      <details className="prompt-extra" open={!ordersCheck.ok || undefined}>
+        <summary><span>Write your own orders for Junie</span> <span>Optional</span></summary>
+        <div className="prompt-extra-content">
+          <textarea
+            className={`orders-input${ordersCheck.ok ? '' : ' invalid'}`}
+            aria-label="Your own orders for Junie"
+            aria-invalid={!ordersCheck.ok}
+            value={draft.customInstruction}
+            maxLength={MAX_CUSTOM_ORDERS}
+            rows={3}
+            placeholder="e.g. Use paper airplanes from afar, then switch to the pan up close"
+            onChange={(e) => update({ customInstruction: e.target.value })}
+          />
+          {!ordersCheck.ok && <p className="orders-error">{ordersCheck.reason}</p>}
+          <span className="orders-count hint">
+            {hasOrders ? 'Junie writes code for your robot from your choices and these orders' : 'Without orders, Junie writes code from your choices above'}
+            {' · '}
+            {[...draft.customInstruction].length}/{MAX_CUSTOM_ORDERS}
+          </span>
+        </div>
+      </details>
+
+      <section className="card prompt-preview" aria-live="polite">
+        <span className="eyebrow">Your battle plan</span>
+        <p className="prompt-text">“{prompt}”</p>
+      </section>
 
       <footer className="action-bar">
         {!ordersCheck.ok && <p className="orders-error">Fix your orders to lock in: {ordersCheck.reason}</p>}

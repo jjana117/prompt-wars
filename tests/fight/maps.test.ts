@@ -90,8 +90,8 @@ for (const map of MAPS) {
         for (const b of spawns!.slice(i + 1)) {
           // Nobody can be shot before taking a step.
           const distance = tileDistance(a, b)
-          const exposed = distance <= WEAPON_STATS.sniper.range && arena.hasLineOfSight(a, b)
-          assert.ok(distance > WEAPON_STATS.laser.range && !exposed, `${label}: spawns ${tileKey(a)} and ${tileKey(b)} start in range`)
+          const exposed = distance <= WEAPON_STATS['paper-plane'].range && arena.hasLineOfSight(a, b)
+          assert.ok(distance > WEAPON_STATS.slingshot.range && !exposed, `${label}: spawns ${tileKey(a)} and ${tileKey(b)} start in range`)
         }
       }
     }

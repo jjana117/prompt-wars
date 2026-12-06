@@ -6,10 +6,11 @@ import type { BattleFrame } from './battleView.ts'
 
 interface BattleCanvasProps {
   readonly rows: readonly string[]
+  readonly mapName: string
   readonly frame: BattleFrame
 }
 
-export function BattleCanvas({ rows, frame }: BattleCanvasProps) {
+export function BattleCanvas({ rows, mapName, frame }: BattleCanvasProps) {
   const host = useRef<HTMLDivElement>(null)
   const scene = useRef<BattleScene | null>(null)
 
@@ -17,7 +18,7 @@ export function BattleCanvas({ rows, frame }: BattleCanvasProps) {
     const parent = host.current
     if (!parent) return
 
-    const battle = new BattleScene(rows, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    const battle = new BattleScene(rows, mapName, window.matchMedia('(prefers-reduced-motion: reduce)').matches)
     scene.current = battle
     let game: Game | undefined
     const startup = requestAnimationFrame(() => {
@@ -39,7 +40,7 @@ export function BattleCanvas({ rows, frame }: BattleCanvasProps) {
       scene.current = null
       game?.destroy(true)
     }
-  }, [rows])
+  }, [rows, mapName])
 
   useEffect(() => {
     scene.current?.show(frame)

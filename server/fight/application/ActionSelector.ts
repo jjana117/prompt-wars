@@ -1,6 +1,6 @@
 import type { Arena } from '../domain/Arena.ts'
 import type { Robot } from '../domain/Robot.ts'
-import { SHIELD_DAMAGE_REDUCTION, WEAPON_STATS, weaponDamageThisBeat, weaponHasClearPath, type WeaponId } from '../domain/combatRules.ts'
+import { SHIELD_DAMAGE_REDUCTION, WEAPON_STATS, weaponCanReach, type WeaponId } from '../domain/combatRules.ts'
 import type { CombatAction, Position } from '../domain/combatTypes.ts'
 import { tileDistance, tileKey } from '../domain/grid.ts'
 import { LOW_HEALTH_HP, type TacticalPlan, type TargetPriority } from './strategy.ts'
@@ -26,14 +26,13 @@ interface BeatContext {
 
 /**
  * Whether the robot has to move this beat: it hasn't moved yet this round and the round is ending, or it
- * already attacked STATIONARY_ATTACK_LIMIT times from the same tile (a charged sniper shot may still fire).
+ * already attacked STATIONARY_ATTACK_LIMIT times from the same tile.
  * Shared by the regular tactics and by tactic rules, so every robot follows the same limits.
  */
-export function mustReposition(robot: Robot, plan: TacticalPlan, movement: MovementContext | undefined): boolean {
+export function mustReposition(movement: MovementContext | undefined): boolean {
   if (!movement) return false
-  const needsRoundMove = !movement.movedThisRound
-    && (movement.roundBeatsLeft === 1 || (movement.roundBeatsLeft === 2 && plan.preferredWeapon === 'sniper' && !robot.aimedAt))
-  return needsRoundMove || (movement.attacksInPlace >= STATIONARY_ATTACK_LIMIT && !robot.aimedAt)
+  return (!movement.movedThisRound && movement.roundBeatsLeft === 1)
+    || movement.attacksInPlace >= STATIONARY_ATTACK_LIMIT
 }
 
 export class ActionSelector {
@@ -57,16 +56,11 @@ export class ActionSelector {
     const lowHp = robot.hp <= LOW_HEALTH_HP
     const holding = lowHp && plan.lowHealth === 'hold-position'
     const movement = context.movement
-    const needsReposition = mustReposition(robot, plan, movement)
+    const needsReposition = mustReposition(movement)
 
     if (lowHp && plan.lowHealth !== 'keep-pressing') {
       const defense = this.defend(arena, robot, opponents, holding ? [] : neighbors, !context.unusedShield)
       if (defense) return defense
-    }
-
-    if (!holding && plan.positioning.includes('dodge')) {
-      const evade = this.evadeLock(arena, robot, opponents, neighbors)
-      if (evade) return { type: 'move', to: evade }
     }
 
     if (needsReposition && opponents.length > 0) {
@@ -78,18 +72,17 @@ export class ActionSelector {
     const range = WEAPON_STATS[plan.preferredWeapon].range
     for (const target of opponents) {
       const weapon = this.chooseWeapon(arena, robot, target, plan.preferredWeapon)
-      const chargedShot = weapon === 'sniper' && robot.aimedAt === target.id
-      if (weapon && (holding || contestedKey || chargedShot || weaponDamageThisBeat(weapon, robot.aimedAt, target.id) >= target.hp)) {
+      if (weapon && (holding || contestedKey || WEAPON_STATS[weapon].damage >= target.hp)) {
         return { type: 'attack', targetId: target.id, weapon }
       }
       if (holding) continue
 
-      const steps = this.orderSteps(arena, neighbors, target.position, opponents, robot.id, plan)
+      const steps = this.orderSteps(arena, neighbors, target.position, opponents, plan)
       if (plan.positioning.includes('keep-distance') && weapon) {
         const distance = tileDistance(robot.position, target.position)
         const moveAway = steps.find((tile) => tileDistance(tile, target.position) > distance
-          && arena.hasLineOfSight(tile, target.position))
-        if (distance < Math.max(2, range) && moveAway) return { type: 'move', to: moveAway }
+          && weaponCanReach(arena, plan.preferredWeapon, tile, target.position))
+        if (distance < range && moveAway) return { type: 'move', to: moveAway }
       }
 
       if (weapon && (weapon === plan.preferredWeapon || approach === 'take-shot')) {
@@ -97,8 +90,7 @@ export class ActionSelector {
       }
 
       const route = this.findFiringStep(arena, robot.position, target.position, plan.preferredWeapon, occupied, steps)
-      if (route && (!weapon || approach === 'pursue' || route.length === 1
-        || weaponDamageThisBeat(weapon, robot.aimedAt, target.id) === 0)) {
+      if (route && (!weapon || approach === 'pursue' || route.length === 1)) {
         return { type: 'move', to: route.firstStep }
       }
       if (weapon) return { type: 'attack', targetId: target.id, weapon }
@@ -119,14 +111,14 @@ export class ActionSelector {
     const range = WEAPON_STATS[plan.preferredWeapon].range
     const previousKey = previousTile && tileKey(previousTile)
     const avoidDamage = robot.hp <= LOW_HEALTH_HP || plan.approach === 'take-shot' || plan.positioning.includes('use-cover')
-    const ranked = this.orderSteps(arena, steps, target, opponents, robot.id, plan)
+    const ranked = this.orderSteps(arena, steps, target, opponents, plan)
     let best: Position | undefined
     let bestScore = -Infinity
 
     for (const tile of ranked) {
       const distance = tileDistance(tile, target)
-      const canFire = distance <= range && weaponHasClearPath(arena, plan.preferredWeapon, tile, target)
-      const threat = avoidDamage ? this.estimateDamage(arena, tile, robot.id, opponents) : 0
+      const canFire = weaponCanReach(arena, plan.preferredWeapon, tile, target)
+      const threat = avoidDamage ? this.estimateDamage(arena, tile, opponents, true) : 0
       const backtrack = tileKey(tile) === previousKey ? 2 : 0
       const score = (canFire ? 4 : 0) - Math.abs(distance - range) - threat - backtrack
       if (score <= bestScore) continue
@@ -136,15 +128,6 @@ export class ActionSelector {
     }
 
     return best
-  }
-
-  private evadeLock(arena: Arena, robot: Robot, opponents: readonly Robot[], steps: readonly Position[]): Position | undefined {
-    const sniperThreatens = (opponent: Robot, tile: Position) =>
-      tileDistance(opponent.position, tile) <= WEAPON_STATS.sniper.range && arena.hasLineOfSight(opponent.position, tile)
-    const snipers = opponents.filter((opponent) => opponent.aimedAt === robot.id && sniperThreatens(opponent, robot.position))
-    if (snipers.length === 0) return undefined
-
-    return steps.find((tile) => snipers.every((opponent) => !sniperThreatens(opponent, tile)))
   }
 
   private compareTargets(a: Robot, b: Robot, from: Position, priority: TargetPriority): number {
@@ -173,7 +156,6 @@ export class ActionSelector {
     steps: readonly Position[],
     target: Position,
     opponents: readonly Robot[],
-    robotId: string,
     plan: TacticalPlan,
   ): readonly Position[] {
     if (plan.positioning.length === 0) return steps
@@ -183,13 +165,13 @@ export class ActionSelector {
       for (const preference of plan.positioning) {
         switch (preference) {
           case 'keep-distance':
-            score -= Math.abs(tileDistance(tile, target) - Math.max(2, WEAPON_STATS[plan.preferredWeapon].range))
+            score -= Math.abs(tileDistance(tile, target) - WEAPON_STATS[plan.preferredWeapon].range)
             break
           case 'use-cover':
             if (!arena.hasLineOfSight(tile, target)) score += 1
             break
           case 'dodge':
-            score -= this.estimateDamage(arena, tile, robotId, opponents)
+            score -= this.estimateDamage(arena, tile, opponents, true)
             break
           case 'take-center':
             score -= tileDistance(tile, { x: (arena.width - 1) / 2, y: (arena.height - 1) / 2 })
@@ -203,15 +185,8 @@ export class ActionSelector {
   }
 
   private chooseWeapon(arena: Arena, robot: Robot, target: Robot, preferred: WeaponId): WeaponId | undefined {
-    const distance = tileDistance(robot.position, target.position)
-    const canHit = (weapon: WeaponId) => WEAPON_STATS[weapon].range >= distance
-      && weaponHasClearPath(arena, weapon, robot.position, target.position)
-    if (canHit(preferred)) return preferred
-
-    // A fallback is an immediate shot. Charging a sniper is a loadout choice.
-    const instant = weaponsByDamage.filter((weapon) => weapon !== 'sniper' && canHit(weapon))
-    if (distance <= WEAPON_STATS.bomb.splashRange && instant.includes('laser')) return 'laser'
-    return instant[0]
+    const canHit = (weapon: WeaponId) => weaponCanReach(arena, weapon, robot.position, target.position)
+    return canHit(preferred) ? preferred : weaponsByDamage.find(canHit)
   }
 
   private findFiringStep(
@@ -231,7 +206,7 @@ export class ActionSelector {
 
     for (let index = 0; index < queue.length; index++) {
       const { tile, firstStep, length } = queue[index]
-      if (tileDistance(tile, target) <= WEAPON_STATS[weapon].range && weaponHasClearPath(arena, weapon, tile, target)) {
+      if (weaponCanReach(arena, weapon, tile, target)) {
         return { firstStep, length }
       }
 
@@ -253,13 +228,13 @@ export class ActionSelector {
     steps: readonly Position[],
     canShield: boolean,
   ): CombatAction | undefined {
-    const currentThreat = this.estimateDamage(arena, robot.position, robot.id, opponents)
+    const currentThreat = this.estimateDamage(arena, robot.position, opponents)
     if (currentThreat === 0) return undefined
 
     let safeStep: Position | undefined
     let lowestThreat = currentThreat
     for (const neighbor of steps) {
-      const threat = this.estimateDamage(arena, neighbor, robot.id, opponents)
+      const threat = this.estimateDamage(arena, neighbor, opponents, true)
       if (threat < lowestThreat) {
         safeStep = neighbor
         lowestThreat = threat
@@ -274,17 +249,11 @@ export class ActionSelector {
     return undefined
   }
 
-  private estimateDamage(arena: Arena, tile: Position, robotId: string, opponents: readonly Robot[]): number {
-    let total = 0
-    for (const opponent of opponents) {
-      const distance = tileDistance(opponent.position, tile)
-      let strongest = 0
-      for (const weapon of weaponsByDamage) {
-        if (WEAPON_STATS[weapon].range < distance || !weaponHasClearPath(arena, weapon, opponent.position, tile)) continue
-        strongest = Math.max(strongest, weaponDamageThisBeat(weapon, opponent.aimedAt, robotId))
-      }
-      total += strongest
-    }
-    return total
+  private estimateDamage(arena: Arena, tile: Position, opponents: readonly Robot[], moving = false): number {
+    return opponents.reduce((total, opponent) => {
+      const weapon = weaponsByDamage.find((candidate) => !(moving && candidate === 'paper-plane')
+        && weaponCanReach(arena, candidate, opponent.position, tile))
+      return total + (weapon ? WEAPON_STATS[weapon].damage : 0)
+    }, 0)
   }
 }

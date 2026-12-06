@@ -75,9 +75,9 @@ Defines which opponent the robot should prioritize.
 
 Defines the preferred attack type.
 
-- Blast
-- Laser
-- Sniper
+- Frying pan
+- Slingshot
+- Paper airplane
 
 The selected weapon is a preference rather than a strict restriction. Junie may select another attack if the situation requires it.
 
@@ -98,7 +98,7 @@ The application combines the selected blocks into a coherent natural-language pr
 
 Example:
 
-“Play aggressively, prioritize the weakest enemy, prefer laser attacks, but retreat when your health is low.”
+“Play aggressively, prioritize the weakest enemy, prefer to use a slingshot, but retreat when your health is low.”
 
 Players should be able to modify their strategy between battle rounds without rebuilding the entire prompt.
 
@@ -149,11 +149,11 @@ The battle is visually animated, including movement, projectiles, explosions, de
 
 | Weapon | Damage | Range |
 |---|---:|---:|
-| Blast | 3 HP | 1 tile |
-| Laser | 2 HP | 3 tiles |
-| Sniper | 1 HP | 5 tiles |
+| Frying pan | 3 HP | 1 tile |
+| Slingshot | 2 HP | 3 tiles |
+| Paper airplane | 1 HP | 5 tiles |
 
-Blast is powerful but requires close proximity. Sniper has the longest range but deals less damage. Laser provides a balanced alternative.
+The frying pan hits adjacent robots. The slingshot needs a clear path. Paper airplanes glide to the target’s starting tile and miss if the target moves that beat.
 
 Walls block movement and ranged attacks.
 

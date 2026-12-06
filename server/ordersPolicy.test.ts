@@ -10,6 +10,7 @@ const allowed = [
   'Shield when a sniper aims at me, otherwise chase the closest opponent.',
   'Stay in the center and ambush anyone who comes close.',
   'Focus the weakest enemy first and retreat when my health is low.',
+  'Throw paper airplanes from afar, then slap them with the frying pan.',
 ]
 
 const rejected: [string, RegExp][] = [

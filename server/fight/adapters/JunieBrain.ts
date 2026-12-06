@@ -15,8 +15,8 @@ type Direction = keyof typeof DIRECTIONS
 /** The situation robot code receives every beat (documented for Junie in the task). */
 export interface CodeState {
   beat: number
-  me: { name: string; x: number; y: number; hp: number; maxHp: number; shieldUp: boolean; aimingAt: string | null }
-  enemies: { name: string; x: number; y: number; hp: number; distance: number; inSight: boolean; aimingAtMe: boolean }[]
+  me: { name: string; x: number; y: number; hp: number; maxHp: number; shieldUp: boolean }
+  enemies: { name: string; x: number; y: number; hp: number; distance: number; inSight: boolean }[]
   /** Tiles the robot can step to this beat. */
   steps: { dir: Direction; x: number; y: number; nearestEnemy: number; seenBy: number }[]
   weapons: Record<WeaponId, { damage: number; range: number }>
@@ -50,7 +50,6 @@ export function codeState(view: BrainView, nameOf: (id: string) => string, arena
       hp: robot.hp,
       maxHp: STARTING_HP,
       shieldUp: view.unusedShield,
-      aimingAt: robot.aimedAt ? nameOf(robot.aimedAt) : null,
     },
     enemies: enemies.map((e) => ({
       name: nameOf(e.id),
@@ -59,7 +58,6 @@ export function codeState(view: BrainView, nameOf: (id: string) => string, arena
       hp: e.hp,
       distance: tileDistance(robot.position, e.position),
       inSight: arena.hasLineOfSight(robot.position, e.position),
-      aimingAtMe: e.aimedAt === robot.id,
     })),
     steps,
     weapons: Object.fromEntries(

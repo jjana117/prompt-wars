@@ -112,10 +112,10 @@ describe('actions from code are validated', () => {
       action: { type: 'move', to: { x: 1, y: 1 } },
       note: 'Going up',
     })
-    assert.deepEqual(actionFromCode({ type: 'attack', target: 'jana', weapon: 'laser' }, state, view(robots), (n) => (n.toLowerCase() === 'jana' ? 'foe' : undefined))?.action, {
+    assert.deepEqual(actionFromCode({ type: 'attack', target: 'jana', weapon: 'slingshot' }, state, view(robots), (n) => (n.toLowerCase() === 'jana' ? 'foe' : undefined))?.action, {
       type: 'attack',
       targetId: 'foe',
-      weapon: 'laser',
+      weapon: 'slingshot',
     })
   })
 
@@ -128,9 +128,9 @@ describe('actions from code are validated', () => {
       { type: 'teleport', x: 5, y: 2 },
       { type: 'heal' },
       { type: 'move', dir: 'diagonal' },
-      { type: 'attack', target: 'Nobody', weapon: 'laser' },
+      { type: 'attack', target: 'Nobody', weapon: 'slingshot' },
       { type: 'attack', target: 'Jana', weapon: 'nuke' },
-      { type: 'attack', target: 'Milica', weapon: 'laser' },
+      { type: 'attack', target: 'Milica', weapon: 'slingshot' },
     ]) {
       assert.equal(actionFromCode(answer, state, view(robots), idOf), null, JSON.stringify(answer))
     }
@@ -140,7 +140,7 @@ describe('actions from code are validated', () => {
     const mustMove = view(robots, { mustMove: true })
     const state = codeState(mustMove, (id) => names.get(id)!, [])
     const idOf = () => 'foe'
-    assert.equal(actionFromCode({ type: 'attack', target: 'Jana', weapon: 'laser' }, state, mustMove, idOf), null)
+    assert.equal(actionFromCode({ type: 'attack', target: 'Jana', weapon: 'slingshot' }, state, mustMove, idOf), null)
     assert.equal(actionFromCode({ type: 'wait' }, state, mustMove, idOf), null)
     assert.equal(actionFromCode({ type: 'move', dir: 'up' }, state, mustMove, idOf)?.action.type, 'move')
   })
@@ -223,7 +223,7 @@ describe('match with Junie code', () => {
   it('gives every robot Junie code: players without orders, and players who picked nothing get the default', () => {
     const match = createMatch(['a', 'b', 'c'], 0, rules)
     lockStrategy(match, 'a', DEFAULT_STRATEGY, nameOf)
-    saveDraft(match, 'b', { ...DEFAULT_STRATEGY, preferredWeapon: 'bomb' })
+    saveDraft(match, 'b', { ...DEFAULT_STRATEGY, preferredWeapon: 'pan' })
     assert.deepEqual(lockDrafts(match, nameOf), ['b', 'c'])
     assert.equal(match.fighters.get('c')!.strategy!.preferredWeapon, DEFAULT_STRATEGY.preferredWeapon)
     for (const id of ['a', 'b', 'c']) assert.equal(wantsJunie(match.fighters.get(id)!), true, id)
@@ -289,7 +289,7 @@ describe('match with Junie code', () => {
 
   it('a code brain that always attacks still has to move', () => {
     const match = createMatch(['a', 'b'], 0, rules)
-    const code = 'function decide(s) { if (s.enemies.length) return { type: "attack", target: s.enemies[0].name, weapon: "bomb" }; return { type: "wait" } }'
+    const code = 'function decide(s) { if (s.enemies.length) return { type: "attack", target: s.enemies[0].name, weapon: "pan" }; return { type: "wait" } }'
     lockStrategy(match, 'a', { ...DEFAULT_STRATEGY, customInstruction: 'Bomb them nonstop.' }, nameOf)
     markPlanPending(match, 'a')
     applyJuniePlan(match, 'a', { kind: 'code', brain: new JunieBrain(compileBehavior(code), new Map([['a', 'a'], ['b', 'b']]), match.arenaRows), code, summary: '' })

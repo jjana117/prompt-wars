@@ -164,7 +164,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
       previousTile: movement?.previousTile,
     }
 
-    const mustMove = mustReposition(robot, plan, movementContext)
+    const mustMove = mustReposition(movementContext)
 
     // The robot's own code comes first, then its rules; if neither decides, the regular tactics do.
     const brain = state.brains?.get(robot.id)
@@ -216,7 +216,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     if (event.type === 'damaged' || event.type === 'moved' || (event.type === 'attack' && event.outcome === 'hit')) {
       unusedShields.delete(event.robotId)
     }
-    if (event.type === 'attack' && event.outcome !== 'charging' && event.outcome !== 'invalid-target') {
+    if (event.type === 'attack' && event.outcome !== 'invalid-target') {
       lastWeapons.set(event.robotId, event.weapon)
     }
     if (event.type === 'moved') {

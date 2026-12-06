@@ -13,7 +13,7 @@ describe('tactic rules', () => {
   // A 7×5 open arena with one wall at (3,2).
   const arena = new Arena({ rows: ['.......', '.......', '...#...', '.......', '.......'], spawnPositions: [{ x: 0, y: 2 }, { x: 6, y: 2 }] })
   const at = (id: string, x: number, y: number, hp = 10) => Robot.spawn(id, { x, y }).takeDamage(10 - hp)
-  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const }
+  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const }
   const decide = (robots: Robot[], rules: TacticRule[], extra = {}) => evaluateRules(arena, robots, robots[0], rules, { ...context, ...extra })
   const rule = (when: TacticRule['when'], action: TacticRule['do']): TacticRule => ({ when, do: action, label: action.type })
 
@@ -28,21 +28,20 @@ describe('tactic rules', () => {
 
   it('skips attacks that are out of range and falls through', () => {
     const robots = [at('me', 0, 0), at('foe', 6, 4)]
-    const rules = [rule({}, { type: 'attack', weapon: 'bomb' }), rule({}, { type: 'approach' })]
+    const rules = [rule({}, { type: 'attack', weapon: 'pan' }), rule({}, { type: 'approach' })]
     assert.equal(decide(robots, rules)?.ruleIndex, 1)
-    const close = [at('me', 0, 0), at('foe', 1, 1)]
-    assert.deepEqual(decide(close, rules)?.action, { type: 'attack', targetId: 'foe', weapon: 'bomb' })
+    const close = [at('me', 0, 0), at('foe', 1, 0)] // the pan only reaches adjacent robots
+    assert.deepEqual(decide(close, rules)?.action, { type: 'attack', targetId: 'foe', weapon: 'pan' })
   })
 
-  it('takes cover behind walls and respects beat windows and sniper locks', () => {
+  it('takes cover behind walls, respects beat windows and keeps a raised shield', () => {
     const robots = [at('me', 2, 1), at('foe', 6, 2)]
     const cover = decide(robots, [rule({}, { type: 'take-cover' })])
     assert.equal(cover?.action.type, 'move')
     assert.equal(decide(robots, [rule({ fromBeat: 3 }, { type: 'hold' })]), null)
     assert.equal(decide(robots, [rule({ fromBeat: 3 }, { type: 'hold' })], { beat: 2 })?.action.type, 'wait')
-    const aimed = [at('me', 2, 1), Robot.spawn('foe', { x: 6, y: 2 }).withAim('me')]
-    assert.equal(decide(aimed, [rule({ lockedOn: true }, { type: 'shield' })])?.action.type, 'shield')
-    assert.equal(decide(aimed, [rule({ lockedOn: true }, { type: 'shield' })], { unusedShield: true }), null)
+    assert.equal(decide(robots, [rule({}, { type: 'shield' })])?.action.type, 'shield')
+    assert.equal(decide(robots, [rule({}, { type: 'shield' })], { unusedShield: true }), null, 'a shield that is still up')
   })
 })
 
@@ -50,7 +49,7 @@ describe('extended tactic rules', () => {
   // 7×5 arena with a wall at (3,2).
   const arena = new Arena({ rows: ['.......', '.......', '...#...', '.......', '.......'], spawnPositions: [{ x: 0, y: 2 }, { x: 6, y: 2 }] })
   const at = (id: string, x: number, y: number, hp = 10) => Robot.spawn(id, { x, y }).takeDamage(10 - hp)
-  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const }
+  const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const }
   const decide = (robots: Robot[], rule: TacticRule) => evaluateRules(arena, robots, robots[0], [rule], context)
   const hold = (when: TacticRule['when']): TacticRule => ({ when, do: { type: 'hold' }, label: 'hold' })
 
@@ -82,9 +81,9 @@ describe('extended tactic rules', () => {
 
 describe('rules follow the same movement limits as everyone else', () => {
   const open = new Arena({ rows: ['.......', '.......', '.......', '.......', '.......'], spawnPositions: [{ x: 1, y: 2 }, { x: 3, y: 2 }] })
-  const attackRule: TacticRule = { when: {}, do: { type: 'attack', weapon: 'laser' }, label: 'Always shoot' }
+  const attackRule: TacticRule = { when: {}, do: { type: 'attack', weapon: 'slingshot' }, label: 'Always shoot' }
   const holdRule: TacticRule = { when: {}, do: { type: 'hold' }, label: 'Stay put' }
-  const plan = { approach: 'take-shot', preferredWeapon: 'laser', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] } as const
+  const plan = { approach: 'take-shot', preferredWeapon: 'slingshot', target: { kind: 'closest' }, lowHealth: 'keep-pressing', positioning: [] } as const
 
   it('a rule that always attacks still has to move after two attacks from one tile', () => {
     let battle: BattleState = createBattle(open, ['a', 'b'], new Map([['a', DEFAULT_STRATEGY], ['b', DEFAULT_STRATEGY]]))
@@ -105,7 +104,7 @@ describe('rules follow the same movement limits as everyone else', () => {
 
   it('when the robot must move, attacks are not possible but low-HP defense still is', () => {
     const robots = [Robot.spawn('me', { x: 1, y: 2 }), Robot.spawn('foe', { x: 3, y: 2 })]
-    const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'laser' as const, mustMove: true }
+    const context = { beat: 0, unusedShield: false, defaultTarget: { kind: 'closest' } as const, defaultWeapon: 'slingshot' as const, mustMove: true }
     assert.equal(evaluateRules(open, robots, robots[0], [attackRule], context), null)
     const retreat: TacticRule = { when: {}, do: { type: 'retreat' }, label: 'Back off' }
     assert.equal(evaluateRules(open, robots, robots[0], [attackRule, retreat], context)?.ruleIndex, 1)

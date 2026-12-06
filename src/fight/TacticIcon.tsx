@@ -1,5 +1,5 @@
 export type TacticIconName =
-  | 'bolt' | 'shield' | 'balance' | 'spark' | 'bomb' | 'beam' | 'scope'
+  | 'bolt' | 'shield' | 'balance' | 'spark'
   | 'target' | 'heart' | 'crown' | 'robot' | 'wall' | 'pause' | 'distance'
   | 'center' | 'note' | 'lock'
 

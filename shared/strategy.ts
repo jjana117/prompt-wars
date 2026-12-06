@@ -36,18 +36,10 @@ export const TARGETS: readonly Block<TargetKind>[] = [
   { id: 'specific', name: 'Specific player', phrase: 'prioritize {player}' },
 ]
 
-const weaponNotes: Record<WeaponId, { name: string; note: string }> = {
-  bomb: { name: 'Bomb', note: 'splash hits nearby' },
-  laser: { name: 'Laser', note: 'pierces a clear lane' },
-  sniper: { name: 'Sniper', note: 'aims one beat first' },
-}
-
-export const WEAPONS: readonly Block<WeaponId>[] = (Object.keys(WEAPON_STATS) as WeaponId[]).map((id) => ({
-  id,
-  name: weaponNotes[id].name,
-  phrase: `prefer ${weaponNotes[id].name.toLowerCase()} attacks`,
-  detail: `${WEAPON_STATS[id].damage} dmg · range ${WEAPON_STATS[id].range} · ${weaponNotes[id].note}`,
-}))
+export const WEAPONS: readonly Block<WeaponId>[] = (Object.keys(WEAPON_STATS) as WeaponId[]).map((id) => {
+  const { name, order, damage, range, detail } = WEAPON_STATS[id]
+  return { id, name, phrase: `prefer to ${order}`, detail: `${damage} damage · ${range} ${range === 1 ? 'tile' : 'tiles'} · ${detail}` }
+})
 
 export const LOW_HEALTH: readonly Block<LowHealthBehavior>[] = [
   { id: 'seek-cover', name: 'Retreat to cover', phrase: 'retreat to cover when your health is low' },
@@ -58,7 +50,7 @@ export const LOW_HEALTH: readonly Block<LowHealthBehavior>[] = [
 export const POSITIONING: readonly Block<Positioning>[] = [
   { id: 'keep-distance', name: 'Keep distance', phrase: 'keep your distance' },
   { id: 'use-cover', name: 'Hide behind walls', phrase: 'hide behind walls' },
-  { id: 'dodge', name: 'Dodge attacks', phrase: 'dodge incoming sniper shots' },
+  { id: 'dodge', name: 'Dodge attacks', phrase: 'choose safer tiles when moving' },
   { id: 'take-center', name: 'Stay in the center', phrase: 'stay in the center' },
 ]
 
@@ -113,7 +105,7 @@ function find<T extends { id: string }>(list: readonly T[], id: string): T {
 
 /**
  * Combines the blocks into one sentence, e.g.
- * "Play aggressively, prioritize the weakest enemy, prefer laser attacks, and retreat to cover when your health is low."
+ * "Play aggressively, prioritize the weakest enemy, prefer to use a slingshot, and retreat to cover when your health is low."
  */
 export function strategyToPrompt(strategy: Strategy, playerName: (id: string) => string | undefined): string {
   const target = find(TARGETS, strategy.target.kind).phrase.replace(

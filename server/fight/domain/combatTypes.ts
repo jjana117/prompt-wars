@@ -22,9 +22,8 @@ export type CombatEvent =
       robotId: string
       targetId: string
       weapon: WeaponId
-    outcome: 'hit' | 'charging' | 'miss' | 'invalid-target' | 'out-of-range' | 'blocked'
-    impact?: Position
-    piercedIds?: readonly string[]
+      outcome: 'hit' | 'miss' | 'invalid-target' | 'out-of-range' | 'blocked'
+      impact?: Position
     }>
   | Readonly<{ type: 'damaged', robotId: string, amount: number, hp: number }>
   | Readonly<{ type: 'knocked-out', robotId: string }>

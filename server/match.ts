@@ -305,9 +305,8 @@ export function battleFrame(match: Match, look: FighterLook): BattleFrame {
       position: robot.position,
       hp: robot.hp,
       maxHp: STARTING_HP,
-      aimedAt: robot.aimedAt,
       preferredWeapon:
-        battle.roundPlans?.get(robot.id)?.preferredWeapon ?? battle.strategies.get(robot.id)?.preferredWeapon ?? 'laser',
+        battle.roundPlans?.get(robot.id)?.preferredWeapon ?? battle.strategies.get(robot.id)?.preferredWeapon ?? 'slingshot',
       lastWeapon: battle.lastWeapons.get(robot.id),
     })),
   }

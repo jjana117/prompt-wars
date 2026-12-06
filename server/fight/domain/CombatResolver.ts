@@ -1,8 +1,8 @@
 import type { Arena } from './Arena.ts'
 import type { Robot } from './Robot.ts'
-import { SHIELD_DAMAGE_REDUCTION, WEAPON_STATS, weaponDamageThisBeat, weaponHasClearPath } from './combatRules.ts'
+import { SHIELD_DAMAGE_REDUCTION, WEAPON_STATS } from './combatRules.ts'
 import type { CombatAction, CombatEvent, Position } from './combatTypes.ts'
-import { isBetween, tileDistance, tileKey } from './grid.ts'
+import { tileDistance, tileKey } from './grid.ts'
 
 type ActionsByRobot = ReadonlyMap<string, CombatAction>
 
@@ -25,18 +25,17 @@ export class CombatResolver {
     }
 
     const startingPositions = new Map(living.map((robot) => [robot.id, robot.position]))
-    const { damage: incomingDamage, aims } = this.collectAttacks(arena, afterMovement, startingPositions, actions, events)
+    const incomingDamage = this.collectAttacks(arena, afterMovement, startingPositions, actions, events)
 
     const updatedRobots = robots.map((robot) => {
       const movedRobot = afterMovement.get(robot.id)
       if (!movedRobot) return robot
 
-      const aimedRobot = movedRobot.withAim(aims.get(robot.id) ?? null)
       const incoming = incomingDamage.get(robot.id)
-      if (incoming === undefined) return aimedRobot
+      if (incoming === undefined) return movedRobot
 
       const damage = shielded.has(robot.id) ? Math.max(1, incoming - SHIELD_DAMAGE_REDUCTION) : incoming
-      const injured = aimedRobot.takeDamage(damage)
+      const injured = movedRobot.takeDamage(damage)
       events.push({ type: 'damaged', robotId: robot.id, amount: movedRobot.hp - injured.hp, hp: injured.hp })
       if (!injured.isAlive) events.push({ type: 'knocked-out', robotId: robot.id })
       return injured
@@ -96,12 +95,8 @@ export class CombatResolver {
     startingPositions: ReadonlyMap<string, Position>,
     actions: ActionsByRobot,
     events: CombatEvent[],
-  ): { damage: Map<string, number>, aims: Map<string, string> } {
+  ): Map<string, number> {
     const damage = new Map<string, number>()
-    const aims = new Map<string, string>()
-    const addDamage = (robotId: string, amount: number) => {
-      damage.set(robotId, (damage.get(robotId) ?? 0) + amount)
-    }
 
     for (const [robotId, robot] of robots) {
       const action = actions.get(robotId)
@@ -115,44 +110,26 @@ export class CombatResolver {
         continue
       }
 
-      const impact = (weapon === 'bomb' ? startingPositions.get(targetId) : undefined) ?? target.position
+      const impact = weapon === 'paper-plane' ? startingPositions.get(targetId) ?? target.position : target.position
       if (tileDistance(robot.position, impact) > WEAPON_STATS[weapon].range) {
         events.push({ ...attack, outcome: 'out-of-range' })
         continue
       }
-      if (!weaponHasClearPath(arena, weapon, robot.position, impact)) {
+      if (!arena.hasLineOfSight(robot.position, impact)) {
         events.push({ ...attack, outcome: 'blocked' })
         continue
       }
 
-      const immediateDamage = weaponDamageThisBeat(weapon, robot.aimedAt, targetId)
-      if (immediateDamage === 0) {
-        aims.set(robotId, targetId)
-        events.push({ ...attack, outcome: 'charging' })
+      const flight = weapon === 'paper-plane' ? { ...attack, impact } : attack
+      if (tileDistance(impact, target.position) !== 0) {
+        events.push({ ...flight, outcome: 'miss' })
         continue
       }
 
-      if (weapon === 'bomb') {
-        let hit = false
-        const { splashRange, splashDamage } = WEAPON_STATS.bomb
-        for (const nearby of robots.values()) {
-          const distance = tileDistance(impact, nearby.position)
-          if (distance > splashRange) continue
-          addDamage(nearby.id, distance === 0 ? immediateDamage : splashDamage)
-          hit = true
-        }
-        events.push({ ...attack, impact, outcome: hit ? 'hit' : 'miss' })
-        continue
-      }
-
-      addDamage(targetId, immediateDamage)
-      const piercedIds = weapon === 'laser'
-        ? [...robots.values()].filter((other) => isBetween(robot.position, impact, other.position)).map(({ id }) => id)
-        : []
-      for (const id of piercedIds) addDamage(id, immediateDamage)
-      events.push(piercedIds.length ? { ...attack, piercedIds, outcome: 'hit' } : { ...attack, outcome: 'hit' })
+      damage.set(targetId, (damage.get(targetId) ?? 0) + WEAPON_STATS[weapon].damage)
+      events.push({ ...flight, outcome: 'hit' })
     }
 
-    return { damage, aims }
+    return damage
   }
 }

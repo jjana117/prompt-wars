@@ -4,7 +4,7 @@
 
 import type { Arena } from '../domain/Arena.ts'
 import type { Robot } from '../domain/Robot.ts'
-import { WEAPON_STATS, weaponHasClearPath, type WeaponId } from '../domain/combatRules.ts'
+import { weaponCanReach, type WeaponId } from '../domain/combatRules.ts'
 import type { CombatAction, Position } from '../domain/combatTypes.ts'
 import { tileDistance, tileKey } from '../domain/grid.ts'
 import { LOW_HEALTH_HP, type TargetPriority } from './strategy.ts'
@@ -21,8 +21,6 @@ export interface RuleCondition {
   enemyFartherThan?: number
   /** The rule's target has at most this much HP. */
   targetHpAtMost?: number
-  /** An enemy sniper is aiming at me. */
-  lockedOn?: boolean
   /** Only from this beat of the battle on (1 = first beat). */
   fromBeat?: number
   /** Only before this beat of the battle (for opening moves). */
@@ -142,7 +140,6 @@ function conditionHolds(
     (when.enemyWithin === undefined || nearestDistance <= when.enemyWithin) &&
     (when.enemyFartherThan === undefined || nearestDistance > when.enemyFartherThan) &&
     (when.targetHpAtMost === undefined || target.hp <= when.targetHpAtMost) &&
-    (when.lockedOn === undefined || enemies.some((enemy) => enemy.aimedAt === robot.id) === when.lockedOn) &&
     (when.fromBeat === undefined || beat >= when.fromBeat) &&
     (when.beforeBeat === undefined || beat < when.beforeBeat) &&
     (when.targetWithin === undefined || targetDistance <= when.targetWithin) &&
@@ -177,8 +174,7 @@ function actionFor(
   switch (action.type) {
     case 'attack': {
       const weapon = action.weapon ?? context.defaultWeapon
-      const inRange = tileDistance(robot.position, target.position) <= WEAPON_STATS[weapon].range
-      return inRange && weaponHasClearPath(arena, weapon, robot.position, target.position)
+      return weaponCanReach(arena, weapon, robot.position, target.position)
         ? { type: 'attack', targetId: target.id, weapon }
         : null
     }

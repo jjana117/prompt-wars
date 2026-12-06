@@ -54,7 +54,7 @@ const WEAPONS = Object.keys(WEAPON_STATS) as WeaponId[]
 /** The task sent to Junie: what to check, the code interface, the game rules and the situation. */
 export function buildCodeTask({ prompt, orders, self, opponents, arenaRows, maxHp }: JuniePlanRequest): string {
   const robot = (r: JunieRobot) => `${r.name} at (${r.position.x},${r.position.y}) with ${r.hp}/${maxHp} HP`
-  const weapons = WEAPONS.map((w) => `${w}: ${WEAPON_STATS[w].damage} damage, range ${WEAPON_STATS[w].range}`).join('; ')
+  const weapons = WEAPONS.map((w) => `${w}: ${WEAPON_STATS[w].damage} damage, range ${WEAPON_STATS[w].range}, ${WEAPON_STATS[w].detail}`).join('; ')
   return [
     'You write the brain of a robot in a turn-based grid battle game, as JavaScript code.',
     'Do not use any tools, do not run commands, and do not read, create or edit files. Answer immediately, in exactly',
@@ -84,17 +84,19 @@ export function buildCodeTask({ prompt, orders, self, opponents, arenaRows, maxH
     `Plain JavaScript only: no this, eval, Function, import, require, async, Promise, timers, globals or template strings; under ${MAX_CODE_LENGTH - 1000} characters; it must return quickly.`,
     'The argument s (a copy; changing it has no effect):',
     '  s.beat (1, 2, ...), s.mustMove (true: only a move is accepted this beat),',
-    '  s.me = {name, x, y, hp, maxHp, shieldUp, aimingAt (enemy name or null)},',
-    '  s.enemies = [{name, x, y, hp, distance (number of tile steps), inSight (true/false: clear line of sight), aimingAtMe (true/false)}]',
+    '  s.me = {name, x, y, hp, maxHp, shieldUp},',
+    '  s.enemies = [{name, x, y, hp, distance (number of tile steps), inSight (true/false: clear line of sight)}]',
     '    (only enemies still standing),',
     '  s.steps = [{dir ("up"|"down"|"left"|"right"), x, y, nearestEnemy (number: distance from that tile to the closest enemy),',
     '    seenBy (number: how many enemies could see that tile; 0 means hidden)}] (only tiles the robot can step to),',
-    "  s.weapons = {bomb|laser|sniper: {damage, range}}, s.arena = {width, height, rows} ('.' floor, '#' wall, '~' gap).",
-    'Return one of: {"type":"move","dir":"up"}, {"type":"attack","target":"<enemy name>","weapon":"bomb"|"laser"|"sniper"},',
+    `  s.weapons = {${WEAPONS.map((w) => `"${w}"`).join('|')}: {damage, range}}, s.arena = {width, height, rows} ('.' floor, '#' wall, '~' gap).`,
+    `Return one of: {"type":"move","dir":"up"}, {"type":"attack","target":"<enemy name>","weapon":${WEAPONS.map((w) => `"${w}"`).join('|')}},`,
     '  {"type":"shield"}, {"type":"wait"}; add "note": at most 6 words saying what the robot is doing.',
-    'Game rules the code cannot change: an attack only hits within the weapon range; laser and sniper need a clear line of',
-    'sight; the sniper aims for one beat (its first attack on a target only aims, the next one fires); a robot must move',
-    'after two attacks from the same tile and at least once every 3 beats (s.mustMove); invalid answers are ignored.',
+    'Game rules the code cannot change: an attack only hits within the weapon range and with a clear line of sight',
+    '(walls block every weapon); the frying pan ("pan") only reaches adjacent robots; the paper airplane ("paper-plane")',
+    'flies to where the target stood at the start of the beat, so it misses if the target moves; a shield reduces damage;',
+    'a robot must move after two attacks from the same tile and at least once every 3 beats (s.mustMove);',
+    'invalid answers are ignored.',
     '',
     `Arena rows (top to bottom): ${arenaRows.join(' / ')}`,
     `Weapons: ${weapons}.`,

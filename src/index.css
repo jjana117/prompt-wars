@@ -1038,10 +1038,69 @@ h2 {
   padding-bottom: 7rem;
 }
 
+.prompt-intro {
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.prompt-extra {
+  margin-bottom: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.prompt-extra summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 48px;
+  padding: 0.7rem 0.9rem;
+  cursor: pointer;
+  font-size: 0.87rem;
+  font-weight: 750;
+}
+
+.prompt-extra summary span:last-child {
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  text-align: right;
+}
+
+.prompt-extra summary::after {
+  content: '⌄';
+  color: var(--muted);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.prompt-extra[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.prompt-extra[open] summary {
+  border-bottom: 1px solid var(--border);
+}
+
+.prompt-extra-content {
+  padding: 0.9rem 0.9rem 0;
+}
+
+.prompt-extra-content > .orders-input {
+  margin-bottom: 0.25rem;
+}
+
+.prompt-extra-content > .orders-count {
+  margin-bottom: 0.8rem;
+}
+
 .prompt-preview {
-  margin-bottom: 1rem;
-  border-color: rgb(127 82 255 / 0.5);
-  background: linear-gradient(135deg, rgb(127 82 255 / 0.18), rgb(255 49 140 / 0.1));
+  margin: 1rem 0;
+  border-color: var(--border);
+  background: var(--surface);
 }
 
 .prompt-text {
@@ -1240,9 +1299,9 @@ h2 {
   border-radius: var(--radius);
   border: 1px solid var(--border);
   background:
-    radial-gradient(ellipse at 22% 70%, #601c5b 0%, transparent 49%),
-    radial-gradient(ellipse at 78% 25%, #252866 0%, transparent 52%),
-    #171124;
+    radial-gradient(ellipse at 22% 70%, var(--arena-haze, #601c5b) 0%, transparent 49%),
+    radial-gradient(ellipse at 78% 25%, var(--arena-backdrop, #252866) 0%, transparent 52%),
+    var(--arena-backdrop, #171124);
 }
 
 .arena-surface::before,
@@ -1255,13 +1314,13 @@ h2 {
 }
 
 .arena-surface::before {
-  background: linear-gradient(122deg, #fe2857 2%, #af1df5 32%, transparent 64%);
+  background: linear-gradient(122deg, var(--arena-accent, #fe2857) 2%, var(--arena-haze, #af1df5) 32%, transparent 64%);
   clip-path: polygon(0 31%, 43% 0, 51% 0, 0 45%, 0 57%, 25% 41%, 0 69%);
   opacity: 0.26;
 }
 
 .arena-surface::after {
-  background: linear-gradient(122deg, transparent 32%, #6b57ff 67%, #07c3f2);
+  background: linear-gradient(122deg, transparent 32%, var(--arena-haze, #6b57ff) 67%, var(--arena-accent, #07c3f2));
   clip-path: polygon(93% 4%, 100% 0, 100% 14%, 72% 34%, 100% 23%, 100% 37%, 56% 54%);
   opacity: 0.31;
 }
@@ -1491,6 +1550,13 @@ h2 {
   font-size: 0.7rem;
   font-weight: 800;
   vertical-align: middle;
+}
+
+.last-weapon {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
 }
 
 .plan-reason {

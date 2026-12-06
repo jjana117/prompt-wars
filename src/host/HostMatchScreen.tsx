@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { WEAPON_STATS } from '../../server/fight/domain/combatRules.ts'
 import type { BattleFrame } from '../../shared/battle.ts'
 import type { PublicMatchState, RoomState } from '../../shared/protocol.ts'
 import type { PublicQuizRoundState } from '../../shared/quiz.ts'
@@ -8,6 +9,7 @@ import { Icon } from '../components/Icon.tsx'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
 import { BattleCanvas } from '../fight/BattleCanvas.tsx'
+import { arenaSurfaceStyle } from '../fight/arenaTheme.ts'
 import { RuleList } from '../player/BattleHud.tsx'
 import type { Lobby } from '../lobby/useLobby.ts'
 
@@ -59,8 +61,8 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
       {!lobby.connected && <div className="banner">Connection lost. Reconnecting…</div>}
 
       <div className="host-match-grid">
-        <div className="arena-wrap arena-surface">
-          <BattleCanvas rows={rows} frame={frame} />
+        <div className="arena-wrap arena-surface" style={arenaSurfaceStyle(match.arenaName)}>
+          <BattleCanvas rows={rows} mapName={match.arenaName} frame={frame} />
           {match.phase === 'strategy' && (
             <div className="arena-overlay">
               <p className="arena-overlay-title">
@@ -100,6 +102,7 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
               .map((fighter) => {
                 const player = room.players.find((p) => p.id === fighter.playerId)
                 if (!player) return null
+                const lastWeapon = frame.robots.find(({ id }) => id === fighter.playerId)?.lastWeapon
                 return (
                   <li key={fighter.playerId} className={`${player.connected ? '' : 'offline'}${fighter.hp <= 0 ? ' knocked-out' : ''}`}>
                     <RobotAvatar look={player.look} size={52} />
@@ -125,6 +128,9 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
                         {!player.connected && <span className="hint"> · offline</span>}
                       </span>
                       <HealthBar hp={fighter.hp} maxHp={fighter.maxHp} size="large" showLabel />
+                      {lastWeapon && (
+                        <span className="last-weapon"><Icon name={lastWeapon} size={16} /> {WEAPON_STATS[lastWeapon].name}</span>
+                      )}
                       {fighter.planner === 'junie' && fighter.planReason && (
                         <span className="plan-reason">“{fighter.planReason}”</span>
                       )}

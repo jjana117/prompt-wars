@@ -10,7 +10,9 @@ import {
   type StrategySelection,
   type TargetPriority,
 } from '../../server/fight/application/strategy.ts'
-import { WEAPON_STATS, type WeaponId } from '../../server/fight/domain/combatRules.ts'
+import { WEAPONS } from '../../shared/strategy.ts'
+import type { WeaponId } from '../../server/fight/domain/combatRules.ts'
+import { Icon } from '../components/Icon.tsx'
 import { TacticIcon, type TacticIconName } from './TacticIcon.tsx'
 import type { FighterView } from './battleView.ts'
 import './PromptBuilder.css'
@@ -18,7 +20,7 @@ import './PromptBuilder.css'
 interface Choice<Value extends string> {
   readonly value: Value
   readonly label: string
-  readonly icon: TacticIconName
+  readonly icon: TacticIconName | WeaponId
   readonly detail?: string
 }
 
@@ -29,14 +31,9 @@ const playstyles: readonly Choice<Playstyle>[] = [
   { value: 'unpredictable', label: 'Unpredictable', icon: 'spark', detail: 'Vary pursuit and firing.' },
 ]
 
-const weapons = ([
-  { value: 'bomb', label: 'Bomb', icon: 'bomb', detail: 'Splash can hit your robot.' },
-  { value: 'laser', label: 'Laser', icon: 'beam', detail: 'Pierces a clear lane.' },
-  { value: 'sniper', label: 'Sniper', icon: 'scope', detail: 'Aim one beat before firing.' },
-] satisfies readonly Choice<WeaponId>[]).map((choice) => {
-  const { damage, range } = WEAPON_STATS[choice.value]
-  return { ...choice, detail: `${damage} HP · ${range} tiles. ${choice.detail}` }
-})
+const weapons: readonly Choice<WeaponId>[] = WEAPONS.map(({ id, name, detail }) => ({
+  value: id, label: name, icon: id, detail,
+}))
 
 const lowHealthOptions: readonly Choice<LowHealthBehavior>[] = [
   { value: 'seek-cover', label: 'Seek cover', icon: 'wall', detail: 'Move to a safer tile when threatened.' },
@@ -47,7 +44,7 @@ const lowHealthOptions: readonly Choice<LowHealthBehavior>[] = [
 const positioningOptions: readonly Choice<Positioning>[] = [
   { value: 'keep-distance', label: 'Keep distance', icon: 'distance', detail: 'Back away when opponents get close.' },
   { value: 'use-cover', label: 'Use cover', icon: 'wall', detail: 'Favor paths behind walls.' },
-  { value: 'dodge', label: 'Dodge lock-ons', icon: 'bolt', detail: 'Break an enemy sniper’s line of sight.' },
+  { value: 'dodge', label: 'Dodge attacks', icon: 'bolt', detail: 'Choose safer tiles when moving.' },
   { value: 'take-center', label: 'Favor center', icon: 'center', detail: 'Prefer central paths when moving.' },
 ]
 
@@ -56,7 +53,10 @@ function ChoiceButton({ choice, pressed, disabled, onClick }: {
 }) {
   return (
     <button type="button" className="tactic-option" aria-pressed={pressed} disabled={disabled} onClick={onClick}>
-      <span className="tactic-option-icon"><TacticIcon name={choice.icon} /></span>
+      <span className="tactic-option-icon">
+        {choice.icon === 'pan' || choice.icon === 'slingshot' || choice.icon === 'paper-plane'
+          ? <Icon name={choice.icon} size={17} /> : <TacticIcon name={choice.icon} />}
+      </span>
       <span className="tactic-option-text">
         {choice.label}
         {choice.detail && <small>{choice.detail}</small>}
@@ -90,7 +90,7 @@ interface PromptBuilderProps {
 export function PromptBuilder({ robot, opponents, selection, onChange }: PromptBuilderProps) {
   const orderOptionsId = useId()
   const instructionHelpId = useId()
-  const { selection: effective, order, unsupported } = resolveLocalStrategy(selection)
+  const { selection: effective, order, overridesWeapon, unsupported } = resolveLocalStrategy(selection)
   const targetOptions: (Choice<string> & { target: TargetPriority })[] = [
     { value: 'closest', label: 'Closest', icon: 'target', target: { kind: 'closest' } },
     { value: 'weakest', label: 'Lowest HP', icon: 'heart', target: { kind: 'weakest' } },
@@ -111,7 +111,7 @@ export function PromptBuilder({ robot, opponents, selection, onChange }: PromptB
         <ChoiceGroup label="Preferred weapon" options={weapons} value={effective.preferredWeapon}
           onChange={(preferredWeapon) => onChange({
             ...selection, preferredWeapon,
-            customInstruction: order?.startsWith('use ') ? '' : selection.customInstruction,
+            customInstruction: overridesWeapon ? '' : selection.customInstruction,
           })} />
 
         <details className="tactic-details">
@@ -119,7 +119,7 @@ export function PromptBuilder({ robot, opponents, selection, onChange }: PromptB
           <ChoiceGroup label={`At ${LOW_HEALTH_HP} HP or less`} options={lowHealthOptions} value={effective.lowHealth}
             onChange={(lowHealth) => onChange({
               ...selection, lowHealth,
-              customInstruction: order && !order.startsWith('use ') ? '' : selection.customInstruction,
+              customInstruction: order && !overridesWeapon ? '' : selection.customInstruction,
             })} />
           {opponents.length > 1 && <ChoiceGroup label="Target priority" options={targetOptions} value={target}
             onChange={(value) => {
@@ -150,13 +150,13 @@ export function PromptBuilder({ robot, opponents, selection, onChange }: PromptB
         <label className="custom-order">
           <span>Custom order</span>
           <input type="text" list={orderOptionsId} maxLength={160} value={selection.customInstruction}
-            placeholder="e.g. use laser" aria-describedby={instructionHelpId} aria-invalid={unsupported || undefined}
+            placeholder="e.g. use a slingshot" aria-describedby={instructionHelpId} aria-invalid={unsupported || undefined}
             onChange={(event) => onChange({ ...selection, customInstruction: event.currentTarget.value })} />
         </label>
         <datalist id={orderOptionsId}>{LOCAL_ORDER_OPTIONS.map((option) => <option key={option} value={option} />)}</datalist>
         <p id={instructionHelpId} className="order-feedback" data-invalid={unsupported}>
-          {unsupported ? 'Choose a supported command, such as “use laser” or “seek cover”.'
-            : order ? `Applied to draft: ${order}.` : 'Optional. Try “use laser” or “seek cover”.'}
+          {unsupported ? 'Choose a supported command, such as “use a slingshot” or “seek cover”.'
+            : order ? `Applied to draft: ${order}.` : 'Optional. Try “use a slingshot” or “seek cover”.'}
         </p>
       </aside>
     </div>

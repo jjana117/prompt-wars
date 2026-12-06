@@ -42,7 +42,7 @@ const BANS: readonly Ban[] = [
 
 /** Words that show the orders are about battle tactics, movement, targeting or weapons. */
 const TACTICS =
-  /\b(attack\w*|shoot\w*|fire|firing|hit|strike|charge|rush\w*|chase\w*|hunt\w*|pursue|push|press\w*|aggress\w*|defen\w*|move|moving|go|walk|run|step|retreat\w*|flee|back ?off|escape|hide|hiding|cover|wall\w*|corner|center|centre|middle|edge|flank\w*|circle|dodge\w*|avoid|evade|shield\w*|block|guard|wait|stay|hold|camp|ambush|stalk|close|near\w*|far|distance|range|tiles?|steps?|away|toward\w*|behind|around|enemy|enemies|opponent\w*|target\w*|weak\w*|strong\w*|lowest|highest|closest|nearest|first|last|focus|finish|kill|bomb\w*|laser\w*|sniper\w*|snipe|aim\w*|weapon\w*|gun|blast\w*|cannon|rocket\w*|missile\w*|grenade\w*|sword|flame\w*|beam|shot|hp|health|hurt|damaged|low|high)\b/i
+  /\b(attack\w*|shoot\w*|fire|firing|hit|strike|charge|rush\w*|chase\w*|hunt\w*|pursue|push|press\w*|aggress\w*|defen\w*|move|moving|go|walk|run|step|retreat\w*|flee|back ?off|escape|hide|hiding|cover|wall\w*|corner|center|centre|middle|edge|flank\w*|circle|dodge\w*|avoid|evade|shield\w*|block|guard|wait|stay|hold|camp|ambush|stalk|close|near\w*|far|distance|range|tiles?|steps?|away|toward\w*|behind|around|enemy|enemies|opponent\w*|target\w*|weak\w*|strong\w*|lowest|highest|closest|nearest|first|last|focus|finish|kill|bomb\w*|laser\w*|sniper\w*|snipe|aim\w*|weapon\w*|pan|pans|frying|slap\w*|sling\w*|paper|planes?|airplanes?|throw\w*|gun|blast\w*|cannon|rocket\w*|missile\w*|grenade\w*|sword|flame\w*|beam|shot|hp|health|hurt|damaged|low|high)\b/i
 
 export const MAX_ORDERS_LENGTH = 140
 
