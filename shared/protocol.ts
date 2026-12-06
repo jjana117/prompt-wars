@@ -39,13 +39,19 @@ export interface PublicFighter {
   /** Has locked in a strategy. The strategy itself stays private. */
   strategyLocked: boolean
   /** Who plans this robot: Junie (from the player's prompt), the local rules, or Junie is still thinking. */
-  planner: 'local' | 'junie-pending' | 'junie'
+  planner: 'local' | 'junie-pending' | 'junie' | 'rejected'
   /** Junie's short explanation of its plan (shared once the battle starts). */
   planReason: string | null
   /** Junie's rules for this robot, as short descriptions (shared once the battle starts). */
   planRules: string[]
   /** Index into planRules of the rule that decided the robot's last action, or null. */
   activeRule: number | null
+  /** The code Junie wrote for this robot (shared once the battle starts). */
+  planCode: string | null
+  /** Why Junie rejected the player's orders; the robot's code then follows the blocks alone. */
+  ordersRejected: string | null
+  /** What the robot's code said it was doing in the last beat, e.g. "Hiding behind the wall". */
+  codeNote: string | null
 }
 
 export interface PublicMatchState {

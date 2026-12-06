@@ -17,6 +17,7 @@ import { RoomError } from './errors.ts'
 import {
   createMatch,
   DEFAULT_MATCH_RULES,
+  disposeBrains,
   removeFighter,
   toPublicMatch,
   type FighterLook,
@@ -145,6 +146,7 @@ export class RoomManager {
   }
 
   closeRoom(room: Room): void {
+    if (room.match) disposeBrains(room.match)
     this.rooms.delete(room.code)
   }
 
@@ -191,6 +193,7 @@ export class RoomManager {
 
   /** Ends the match and returns everyone to the lobby. */
   endMatch(room: Room): void {
+    if (room.match) disposeBrains(room.match)
     room.phase = 'lobby'
     room.match = null
     for (const player of room.players.values()) player.ready = false

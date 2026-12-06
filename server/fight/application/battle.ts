@@ -41,6 +41,34 @@ export interface BattleState {
   readonly ruleSets?: ReadonlyMap<string, readonly TacticRule[]>
   /** Which rule (index) decided each robot's action in the last beat. */
   readonly ruleHits?: ReadonlyMap<string, number>
+  /** Robots driven by their own code (e.g. written by Junie), checked before rules and regular tactics. */
+  readonly brains?: ReadonlyMap<string, RobotBrain>
+  /** The short note each robot's code gave with its last action. */
+  readonly brainNotes?: ReadonlyMap<string, string>
+}
+
+/** What a robot brain gets to look at each beat. */
+export interface BrainView {
+  readonly arena: Arena
+  readonly robots: readonly Robot[]
+  readonly robot: Robot
+  /** 0-based beat number. */
+  readonly beat: number
+  readonly unusedShield: boolean
+  /** The robot has to move this beat (same limits as the regular tactics). */
+  readonly mustMove: boolean
+}
+
+/** Something that picks a robot's action every beat, e.g. code written by Junie running in a sandbox. */
+export interface RobotBrain {
+  /** A legal action (and an optional short note), or null to let the rules / regular tactics decide. */
+  decide(view: BrainView): { action: CombatAction; note: string | null } | null
+}
+
+/** Drives this robot with a brain from the next beat on. */
+export function setBattleBrain(state: BattleState, robotId: string, brain: RobotBrain): BattleState {
+  if (!state.strategies.has(robotId)) return state
+  return { ...state, brains: new Map(state.brains).set(robotId, brain) }
 }
 
 export interface BattleResult {
@@ -120,6 +148,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
 
   const actions = new Map<string, CombatAction>()
   const ruleHits = new Map<string, number>()
+  const brainNotes = new Map<string, string>()
   for (const robot of robots) {
     const plan = roundPlans.get(robot.id)
     if (!plan) continue
@@ -135,7 +164,24 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
       previousTile: movement?.previousTile,
     }
 
-    // The robot's own rules come first; if none applies, the regular tactics decide.
+    const mustMove = mustReposition(robot, plan, movementContext)
+
+    // The robot's own code comes first, then its rules; if neither decides, the regular tactics do.
+    const brain = state.brains?.get(robot.id)
+    const thought = brain?.decide({
+      arena,
+      robots,
+      robot,
+      beat: state.beat,
+      unusedShield: state.unusedShields.has(robot.id),
+      mustMove,
+    })
+    if (thought) {
+      actions.set(robot.id, thought.action)
+      if (thought.note) brainNotes.set(robot.id, thought.note)
+      continue
+    }
+
     const rules = state.ruleSets?.get(robot.id)
     const decision = rules?.length
       ? evaluateRules(arena, robots, robot, rules, {
@@ -144,7 +190,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
           defaultTarget: plan.target,
           defaultWeapon: plan.preferredWeapon,
           // Rules follow the same movement limits as the regular tactics (no endless attacks from one tile).
-          mustMove: mustReposition(robot, plan, movementContext),
+          mustMove,
         })
       : null
     if (decision) {
@@ -194,6 +240,7 @@ export function advanceBattle(arena: Arena, state: BattleState, beatLimit: numbe
     roundBeat,
     roundPlans: complete ? null : roundPlans,
     ruleHits,
+    brainNotes,
   }
 }
 
@@ -213,7 +260,9 @@ export function removeBattleRobot(state: BattleState, robotId: string): BattleSt
   planOverrides.delete(robotId)
   const ruleSets = new Map(state.ruleSets)
   ruleSets.delete(robotId)
-  return { ...state, robots: state.robots.filter((robot) => robot.id !== robotId), strategies, roundPlans, planOverrides, ruleSets }
+  const brains = new Map(state.brains)
+  brains.delete(robotId)
+  return { ...state, robots: state.robots.filter((robot) => robot.id !== robotId), strategies, roundPlans, planOverrides, ruleSets, brains }
 }
 
 export function battleResult({ beat, robots }: Pick<BattleState, 'beat' | 'robots'>, beatLimit: number): BattleResult | null {

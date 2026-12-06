@@ -80,15 +80,23 @@ Other details:
 - Every tab keeps a session token, so a page reload or a dropped connection reclaims the same place (host or player). Lobby seats are held for 30 s after a disconnect; mid-match, players keep their robot until the match ends. If the host screen is gone for 60 s, the room closes.
 - Mascot looks and strategies are validated on the server. Strategies stay private: other players only see whether you have locked in.
 
-### Junie plans the robots
+### Junie writes code for the robots (branch `feature/junie-codegen`)
 
-When a player locks in **with their own orders**, the server sends their prompt sentence plus the arena, robot positions, HP and weapon stats to **Junie** (JetBrains' AI agent, via the Junie CLI in non-interactive mode). Junie answers with a plan (approach, weapon, target, low-HP behavior, movement), up to 4 "if → then" rules the robot checks every beat (e.g. "if my HP ≤ 4, take cover"; see `server/fight/application/TacticRules.ts`), and a one-line reason, which that robot fights with. The battle starts once everyone has locked in and Junie has answered (about 10–16 s; requests for all players run in parallel). If the prompting window ends first, the battle waits up to 25 s more for Junie (it starts as soon as Junie answers).
+When a player locks in, the server asks **Junie** (JetBrains' AI agent, via the Junie CLI in non-interactive mode) to write the robot's brain as a small JavaScript function, `decide(state)`. Every beat the function gets a copy of the situation (its robot, the enemies with distance, HP and line of sight, the tiles it can step to and how exposed each one is, the weapons, and whether it must move) and returns one action: move, attack, shield or wait, plus a short note shown on the screens ("Now: Keep four tiles").
 
-- **Blocks only:** players who didn't write orders don't wait for Junie; their robot follows the blocks with the local planner, as before.
-- **Fallback:** if Junie isn't installed, isn't signed in, is too slow or returns something invalid, that robot uses the local rules (`LocalPlanner`), so the game always works, also offline.
-- **Setup:** install the Junie CLI, run `junie` once and choose **Continue with JetBrains account** (free Junie Lite works). The server finds Junie automatically (standalone install, `PATH`, or the copy installed by a JetBrains IDE) and logs `[junie] Robots are planned by Junie` on start. `JUNIE_PATH` points to a specific executable; `JUNIE_ENABLED=false` turns Junie off.
-- **Safety:** Junie runs in an empty temporary folder with instructions not to use tools, so it can't change project files.
-- Code: `server/fight/adapters/JuniePlanner.ts` (task, CLI call, answer validation) and `requestJuniePlan` in `server/lobby.ts`.
+**Every robot gets Junie code:** from the blocks plus the player's own orders, or from the blocks alone if they wrote none. Players who never pick anything get the balanced default blocks at the deadline, and Junie writes code for those too. If Junie rejects the orders, it still writes code from the blocks alone (the player sees why the orders were rejected). Junie sends the code in a separate code block after a one-line JSON answer; slightly broken answers are still read.
+
+**Where the code runs:** in a **QuickJS sandbox** (a separate JavaScript engine compiled to WebAssembly, `server/fight/adapters/CodeSandbox.ts`). It has no access to Node, files, the network or the game objects; every call has a 25 ms time limit (endless loops are interrupted), each robot's sandbox has an 8 MB memory limit, and code that keeps failing is switched off. Code is compiled in memory, so nothing is written to disk and the server never restarts. Sandboxes are freed when the match ends.
+
+**Prompt-injection protection, in layers:**
+1. **Orders policy** (`shared/ordersPolicy.ts`, checked on the phone while typing *and* on the server): orders must be about battle tactics (movement, positioning, targeting, timing, defending or weapons, including imaginary weapons). Orders that try to change health or lives, become invulnerable/invisible/untouchable, talk to the AI ("ignore previous instructions", "you are now…"), or mention commands, files, links or code are rejected with a reason; *Lock in* stays disabled until they're fixed. At the deadline, rejected orders are dropped and Junie writes code from the blocks alone.
+2. **Junie's judgement:** the orders are passed as clearly marked untrusted player text, and Junie must first decide whether they are about battle tactics. If not, it says why (the player sees it) and writes code from the blocks alone.
+3. **Code checks** before the code is loaded: a size limit, no `eval`/`Function`/`this`/`import`/`require`/`process`/`fetch`/timers/async/template strings, it must define `decide`, and it must return a valid action in a test run on the real starting situation.
+4. **The game rules:** the code only gets a copy of the state and can only return actions. Every action is validated (real tiles, real enemies, existing weapons), and the same movement limits apply as for every robot. So even code that tries can't change HP, become invulnerable or break the rules.
+
+Timing: writing code takes Junie about 25–40 s, so after everyone has locked in the battle may wait for Junie (up to 45 s, `JUNIE_TIMEOUT_MS`). Only if Junie fails or is too slow does the robot fall back to the standard tactics for its blocks (the server log says why).
+
+Code: `server/fight/adapters/JuniePlanner.ts` (task, checks, CLI call), `JunieBrain.ts` (state for the code, action validation), `CodeSandbox.ts` (sandbox), `shared/ordersPolicy.ts` (orders check).
 
 ### Battle engine
 

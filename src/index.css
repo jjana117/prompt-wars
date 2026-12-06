@@ -1571,3 +1571,54 @@ h2 {
 .rule-list li.active::before {
   opacity: 1;
 }
+
+/* ---------- Junie code ---------- */
+
+.orders-input.invalid {
+  border-color: var(--danger);
+}
+
+.orders-error {
+  margin: 0.4rem 0 0;
+  padding: 0.45rem 0.65rem;
+  border-radius: 10px;
+  background: rgb(255 92 92 / 0.12);
+  color: #ffb4b4;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+.code-note {
+  display: block;
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6ff0a8;
+}
+
+.code-view {
+  margin-top: 0.6rem;
+}
+
+.code-view summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.code-view pre {
+  margin: 0.4rem 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 0.6rem 0.7rem;
+  border-radius: 10px;
+  background: #0b0c16;
+  border: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #cfd3ef;
+}

@@ -12,7 +12,8 @@ import type {
   ServerToClientEvents,
 } from '../shared/protocol.ts'
 import { RoomError } from './errors.ts'
-import type { JuniePlan, JuniePlanRequest } from './fight/adapters/JuniePlanner.ts'
+import type { JunieOutcome, JuniePlanRequest } from './fight/adapters/JuniePlanner.ts'
+import { cleanOrders, strategyToPrompt } from '../shared/strategy.ts'
 import { STARTING_HP } from './fight/domain/combatRules.ts'
 import {
   applyJuniePlan,
@@ -62,7 +63,7 @@ export interface LobbyOptions {
    * Asks Junie to turn a player's prompt into a plan (called when they lock in). Resolve null to use the local
    * rules instead. Without this option every robot uses the local rules.
    */
-  planWithJunie?: (request: JuniePlanRequest) => Promise<JuniePlan | null>
+  planWithJunie?: (request: JuniePlanRequest) => Promise<JunieOutcome | null>
   /** How long the battle may wait for Junie after the prompting window ends. */
   junieWaitMs?: number
 }
@@ -77,8 +78,8 @@ export const channel = (code: string) => `room:${code}`
 export function registerLobby(io: GameServer, rooms: RoomManager, options: LobbyOptions = {}): LobbyController {
   const lobbyGraceMs = options.lobbyGraceMs ?? 30_000
   const hostGraceMs = options.hostGraceMs ?? 60_000
-  // Matches the Junie planner's own time limit, so a plan started at the deadline can still arrive.
-  const junieWaitMs = options.junieWaitMs ?? 25_000
+  // Matches the Junie planner's own time limit, so code started at the deadline can still arrive.
+  const junieWaitMs = options.junieWaitMs ?? 45_000
   const playerTimers = new Map<string, NodeJS.Timeout>() // playerId -> seat removal
   const hostTimers = new Map<string, NodeJS.Timeout>() // roomCode -> room closing
   const matchTimers = new Map<string, NodeJS.Timeout>() // roomCode -> next beat or phase change
@@ -137,7 +138,7 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
     const match = room.match
     const fighter = match?.fighters.get(playerId)
     // Only players who wrote their own orders get a Junie plan; blocks alone use the local planner right away.
-    if (!options.planWithJunie || !match || !fighter?.prompt || !wantsJunie(fighter)) return
+    if (!options.planWithJunie || !match || !fighter?.strategy || !wantsJunie(fighter)) return
     const robot = (r: (typeof match.battle.robots)[number]) => ({
       id: r.id,
       name: rooms.nicknameOf(room, r.id) ?? 'Robot',
@@ -149,7 +150,8 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
     markPlanPending(match, playerId)
     options
       .planWithJunie({
-        prompt: fighter.prompt,
+        prompt: strategyToPrompt({ ...fighter.strategy, customInstruction: '' }, playerName(room)),
+        orders: cleanOrders(fighter.strategy.customInstruction),
         self: robot(self),
         opponents: match.battle.robots.filter((r) => r.id !== playerId).map(robot),
         arena: match.arena,
@@ -158,7 +160,10 @@ export function registerLobby(io: GameServer, rooms: RoomManager, options: Lobby
       })
       .catch(() => null)
       .then((result) => {
-        if (!isLive(room) || room.match !== match || match.phase !== 'strategy') return
+        if (!isLive(room) || room.match !== match || match.phase !== 'strategy') {
+          if (result?.kind === 'code') result.brain.dispose()
+          return
+        }
         applyJuniePlan(match, playerId, result)
         if (readyForBattle(match) || (match.waitingForJunie && !plansPending(match))) beginBattle(room)
         else broadcast(room)

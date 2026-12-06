@@ -68,7 +68,7 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
               </p>
               <p className="hint">
                 {lockedIn}/{match.fighters.length} strategies locked in
-                {planning > 0 && ` · Junie is planning ${planning} robot${planning === 1 ? '' : 's'}`}
+                {planning > 0 && ` · Junie is writing code for ${planning} robot${planning === 1 ? '' : 's'}`}
                 {!match.waitingForJunie && ` · the battle starts in ${formatSeconds(secondsLeft)} at the latest`}
               </p>
             </div>
@@ -110,22 +110,31 @@ export function HostMatchScreen({ lobby, room, match }: { lobby: Lobby; room: Ro
                         {match.phase === 'strategy' && (
                           <span className="hint">
                             {fighter.planner === 'junie-pending'
-                              ? ' · Junie is planning…'
+                              ? ' · Junie is writing code…'
                               : fighter.strategyLocked
                                 ? ' · locked in'
                                 : ' · prompting…'}
                           </span>
                         )}
                         {fighter.planner === 'junie' && (
-                          <span className="junie-badge" title="Planned by Junie">
-                            <Icon name="sparkle" size={12} /> Junie
+                          <span className="junie-badge" title="Driven by code Junie wrote">
+                            <Icon name="sparkle" size={12} /> Junie code
                           </span>
                         )}
                         {fighter.hp <= 0 && <span className="hint"> · knocked out</span>}
                         {!player.connected && <span className="hint"> · offline</span>}
                       </span>
                       <HealthBar hp={fighter.hp} maxHp={fighter.maxHp} size="large" showLabel />
-                      {fighter.planReason && <span className="plan-reason">“{fighter.planReason}”</span>}
+                      {fighter.planner === 'junie' && fighter.planReason && (
+                        <span className="plan-reason">“{fighter.planReason}”</span>
+                      )}
+                      {fighter.planner === 'rejected' && match.phase !== 'strategy' && (
+                        <span className="plan-reason">Orders rejected: follows the blocks</span>
+                      )}
+                      {fighter.ordersRejected && match.phase !== 'strategy' && (
+                        <span className="plan-reason">Orders rejected: code follows the blocks</span>
+                      )}
+                      {fighter.codeNote && <span className="code-note">Now: {fighter.codeNote}</span>}
                       {fighter.planRules.length > 0 && <RuleList rules={fighter.planRules} active={fighter.activeRule} />}
                     </div>
                   </li>

@@ -4,7 +4,7 @@
 
 import type { BattleFrame } from '../shared/battle.ts'
 import type { MatchPhase, PublicMatchState } from '../shared/protocol.ts'
-import { cleanOrders, copyStrategy, DEFAULT_STRATEGY, isStrategy, strategyToPrompt, type Strategy } from '../shared/strategy.ts'
+import { copyStrategy, DEFAULT_STRATEGY, isStrategy, strategyToPrompt, type Strategy } from '../shared/strategy.ts'
 import { RoomError } from './errors.ts'
 import {
   advanceBattle,
@@ -12,7 +12,7 @@ import {
   createBattle,
   healBattleRobot,
   removeBattleRobot,
-  setBattlePlan,
+  setBattleBrain,
   startBattleRound,
   updateBattleStrategy,
   type BattleResult,
@@ -21,7 +21,8 @@ import {
 import { Arena } from './fight/domain/Arena.ts'
 import { STARTING_HP } from './fight/domain/combatRules.ts'
 import { pickMap } from './fight/maps.ts'
-import type { JuniePlan } from './fight/adapters/JuniePlanner.ts'
+import type { JunieOutcome } from './fight/adapters/JuniePlanner.ts'
+import { checkOrders } from '../shared/ordersPolicy.ts'
 
 export interface MatchRules {
   /**
@@ -59,11 +60,17 @@ export interface Fighter {
   planReason: string | null
   /** Short descriptions of Junie's rules for this robot. */
   planRules: string[]
+  /** The code Junie wrote for this robot. */
+  planCode: string | null
+  /** Why Junie rejected the player's orders (the code then follows the blocks alone). */
+  ordersRejected: string | null
+  /** The sandbox running that code; disposed when the match ends or the player leaves. */
+  brain: { dispose(): void } | null
   /** What the player has selected so far (synced from the phone), locked in automatically when time runs out. */
   draft: Strategy | null
 }
 
-export type PlannerStatus = 'local' | 'junie-pending' | 'junie'
+export type PlannerStatus = 'local' | 'junie-pending' | 'junie' | 'rejected'
 
 export interface Match {
   round: number
@@ -101,7 +108,7 @@ export function createMatch(
     fighters: new Map(
       playerIds.map((playerId) => [
         playerId,
-        { playerId, strategy: null, prompt: null, strategyLocked: false, planner: 'local', planReason: null, planRules: [], draft: null },
+        { playerId, strategy: null, prompt: null, strategyLocked: false, planner: 'local', planReason: null, planRules: [], planCode: null, ordersRejected: null, brain: null, draft: null },
       ]),
     ),
     arena,
@@ -131,6 +138,8 @@ export function lockStrategy(
   if (match.phase !== 'strategy') throw new RoomError('The battle has already started.')
   if (fighter.strategyLocked) throw new RoomError('Your strategy is already locked in.')
   if (!isStrategy(strategy, opponentsOf(match, playerId))) throw new RoomError('That strategy is not valid.')
+  const orders = checkOrders(strategy.customInstruction)
+  if (!orders.ok) throw new RoomError(orders.reason)
   fighter.strategy = copyStrategy(strategy)
   fighter.prompt = strategyToPrompt(fighter.strategy, playerName)
   fighter.strategyLocked = true
@@ -143,20 +152,26 @@ export function saveDraft(match: Match, playerId: string, strategy: unknown): vo
   if (isStrategy(strategy, opponentsOf(match, playerId))) fighter.draft = copyStrategy(strategy)
 }
 
-/** Time's up: locks in each remaining player's current selection. Returns who was locked in. */
+/**
+ * Time's up: locks in each remaining player's current selection (or the balanced default if they never picked
+ * anything), so every robot gets Junie-written code. Returns who was locked in.
+ */
 export function lockDrafts(match: Match, playerName: (id: string) => string | undefined): string[] {
   const locked: string[] = []
   for (const fighter of match.fighters.values()) {
-    if (fighter.strategyLocked || !fighter.draft) continue
-    lockStrategy(match, fighter.playerId, fighter.draft, playerName)
+    if (fighter.strategyLocked) continue
+    const picked = fighter.draft ?? copyStrategy(DEFAULT_STRATEGY)
+    // Orders that don't pass the policy are dropped; Junie then writes code from the blocks alone.
+    const draft = checkOrders(picked.customInstruction).ok ? picked : { ...picked, customInstruction: '' }
+    lockStrategy(match, fighter.playerId, draft, playerName)
     locked.push(fighter.playerId)
   }
   return locked
 }
 
-/** Junie is only asked when the player wrote their own orders; the blocks alone are planned locally. */
+/** Every locked-in robot gets Junie-written code: from the player's orders, or from their blocks alone. */
 export function wantsJunie(fighter: Fighter): boolean {
-  return Boolean(fighter.strategyLocked && fighter.strategy && cleanOrders(fighter.strategy.customInstruction))
+  return Boolean(fighter.strategyLocked && fighter.strategy)
 }
 
 export function allStrategiesLocked(match: Match): boolean {
@@ -178,17 +193,37 @@ export function markPlanPending(match: Match, playerId: string): void {
   if (fighter) fighter.planner = 'junie-pending'
 }
 
-/** Stores Junie's answer (or null if Junie failed): the robot then fights with Junie's plan, or the local rules. */
-export function applyJuniePlan(match: Match, playerId: string, result: JuniePlan | null): void {
+/**
+ * Stores Junie's outcome: the robot is then driven by Junie's code, or (if Junie rejected the orders or failed)
+ * follows the blocks with the regular tactics.
+ */
+export function applyJuniePlan(match: Match, playerId: string, outcome: JunieOutcome | null): void {
   const fighter = match.fighters.get(playerId)
-  if (!fighter || fighter.planner !== 'junie-pending') return
-  if (result) {
+  if (!fighter || fighter.planner !== 'junie-pending') {
+    // Too late (the battle already started) or the player left: the sandbox isn't needed.
+    if (outcome?.kind === 'code') outcome.brain.dispose()
+    return
+  }
+  if (outcome?.kind === 'code') {
     fighter.planner = 'junie'
-    fighter.planReason = result.reason || null
-    fighter.planRules = result.rules.map((rule) => rule.label)
-    match.battle = setBattlePlan(match.battle, playerId, result.plan, result.rules)
+    fighter.planReason = outcome.summary || null
+    fighter.planCode = outcome.code
+    fighter.ordersRejected = outcome.ordersRejected ?? null
+    fighter.brain = outcome.brain
+    match.battle = setBattleBrain(match.battle, playerId, outcome.brain)
+  } else if (outcome?.kind === 'rejected') {
+    fighter.planner = 'rejected'
+    fighter.planReason = outcome.reason
   } else {
     fighter.planner = 'local'
+  }
+}
+
+/** Frees every robot's code sandbox (call when the match ends or the room closes). */
+export function disposeBrains(match: Match): void {
+  for (const fighter of match.fighters.values()) {
+    fighter.brain?.dispose()
+    fighter.brain = null
   }
 }
 
@@ -241,6 +276,7 @@ export function awardQuizReward(match: Match, quizRoundId: string, playerId: str
 }
 
 export function removeFighter(match: Match, playerId: string): void {
+  match.fighters.get(playerId)?.brain?.dispose()
   match.fighters.delete(playerId)
   match.battle = removeBattleRobot(match.battle, playerId)
   // Anyone who targeted the player who left goes back to the closest enemy.
@@ -298,7 +334,12 @@ export function toPublicMatch(match: Match, now: number, look: FighterLook): Pub
       strategyLocked: f.strategyLocked,
       planner: f.planner,
       // Junie's explanation reveals the strategy, so it's only shared once the battle has started.
-      planReason: match.phase === 'strategy' ? null : f.planReason,
+      // Junie's summary reveals the strategy, so it's only shared once the battle has started. A rejection
+      // reason reveals nothing and the player needs it right away.
+      planReason: match.phase === 'strategy' && f.planner !== 'rejected' ? null : f.planReason,
+      planCode: match.phase === 'strategy' ? null : f.planCode,
+      ordersRejected: f.ordersRejected,
+      codeNote: match.battle.brainNotes?.get(f.playerId) ?? null,
       planRules: match.phase === 'strategy' ? [] : f.planRules,
       // The rule that decided this robot's last action, if any.
       activeRule: match.battle.ruleHits?.get(f.playerId) ?? null,

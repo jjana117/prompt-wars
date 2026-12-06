@@ -16,6 +16,7 @@ import {
 } from '../../shared/strategy.ts'
 import { Icon } from '../components/Icon.tsx'
 import { STRATEGY_ICONS } from '../components/strategyIcons.ts'
+import { checkOrders } from '../../shared/ordersPolicy.ts'
 import { RobotAvatar } from '../components/RobotAvatar.tsx'
 import { formatSeconds, useCountdown } from '../components/useCountdown.ts'
 import type { Lobby } from '../lobby/useLobby.ts'
@@ -52,6 +53,8 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
   const prompt = strategyToPrompt(draft, nameOf)
   const valid = isStrategy(draft, opponentIds)
   const hasOrders = draft.customInstruction.trim().length > 0
+  // The same orders check as on the server: instant feedback while typing.
+  const ordersCheck = checkOrders(draft.customInstruction)
   const { saveDraft } = lobby
   const locked = Boolean(myFighter?.strategyLocked)
 
@@ -89,19 +92,28 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
         <p className="prompt-text">“{prompt}”</p>
         {myFighter.planner === 'junie-pending' && (
           <p className="junie-status pending">
-            <span className="spinner spinner-small" /> Junie is turning your prompt into a battle plan…
+            <span className="spinner spinner-small" /> Junie is writing code for your robot…
+          </p>
+        )}
+        {myFighter.planner === 'junie' && myFighter.ordersRejected && (
+          <p className="orders-error">
+            Junie rejected your orders: {myFighter.ordersRejected} It wrote code from your blocks instead.
           </p>
         )}
         {myFighter.planner === 'junie' && (
           <p className="junie-status">
-            <Icon name="sparkle" size={18} /> Junie turned your orders into rules
+            <Icon name="sparkle" size={18} /> Junie wrote code for your robot
+          </p>
+        )}
+        {myFighter.planner === 'rejected' && (
+          <p className="orders-error">
+            Junie rejected your orders: {myFighter.planReason ?? 'they were not about battle tactics.'} Your robot follows
+            your blocks.
           </p>
         )}
         {myFighter.planner === 'local' && (
           <p className="hint">
-            {draft.customInstruction.trim()
-              ? "Junie couldn't plan in time, so your robot follows your blocks."
-              : 'Your robot follows your blocks. Add your own orders next time and Junie turns them into rules.'}
+            Junie couldn't finish in time, so your robot uses the standard tactics for your blocks.
           </p>
         )}
         <p className="hint">
@@ -207,25 +219,32 @@ export function PromptBuilder({ lobby, room, me, match }: Props) {
 
       <fieldset className="block-group">
         <legend>
-          Your own orders <span className="hint">optional · Junie turns them into rules</span>
+          Your own orders <span className="hint">optional · Junie adds them to your robot's code</span>
         </legend>
         <textarea
-          className="orders-input"
+          className={`orders-input${ordersCheck.ok ? '' : ' invalid'}`}
           value={draft.customInstruction}
           maxLength={MAX_CUSTOM_ORDERS}
           rows={3}
           placeholder="e.g. Hide behind walls until someone is weak, then finish them with bombs"
+          aria-invalid={!ordersCheck.ok}
           onChange={(e) => update({ customInstruction: e.target.value })}
         />
+        {!ordersCheck.ok && <p className="orders-error">{ordersCheck.reason}</p>}
         <span className="orders-count hint">
-          {hasOrders ? 'Junie will plan your robot from these orders' : 'Without orders, your robot just follows the blocks'}
+          {hasOrders ? 'Junie writes code for your robot from your blocks and these orders' : 'Without orders, Junie writes code from your blocks'}
           {' · '}
           {[...draft.customInstruction].length}/{MAX_CUSTOM_ORDERS}
         </span>
       </fieldset>
 
       <footer className="action-bar">
-        <button className="btn btn-primary btn-with-icon" disabled={!valid || lobby.busy || !lobby.connected} onClick={lockIn}>
+        {!ordersCheck.ok && <p className="orders-error">Fix your orders to lock in: {ordersCheck.reason}</p>}
+        <button
+          className="btn btn-primary btn-with-icon"
+          disabled={!valid || !ordersCheck.ok || lobby.busy || !lobby.connected}
+          onClick={lockIn}
+        >
           <Icon name="lock" size={18} /> Lock in strategy
         </button>
       </footer>
