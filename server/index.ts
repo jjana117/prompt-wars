@@ -1,4 +1,5 @@
 import express from 'express'
+import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -7,14 +8,21 @@ import type { ServerConfig } from '../shared/protocol.ts'
 import { channel, registerLobby, type GameServer } from './lobby.ts'
 import { initSandbox } from './fight/adapters/CodeSandbox.ts'
 import { findJunie, JuniePlanner } from './fight/adapters/JuniePlanner.ts'
-import { getLanAddress, getPublicUrl } from './network.ts'
+import { getLanAddress, getPublicUrl, setTunnelUrl } from './network.ts'
 import { QuizCoordinator } from './quiz/QuizCoordinator.ts'
 import { registerQuizHandlers } from './quiz/registerQuizHandlers.ts'
 import { RoomManager } from './rooms.ts'
+import { openTunnel } from './tunnel.ts'
 
 const PORT = Number(process.env.PORT ?? 3001)
 // `npm start` passes --production: the server then also serves the built client from dist/.
 const SERVE_CLIENT = process.argv.includes('--production')
+// --tunnel opens a Cloudflare tunnel so phones on other networks can join (no PUBLIC_URL needed).
+// --open opens the host screen in the browser and creates a room. `npm run host` uses both.
+const TUNNEL = process.argv.includes('--tunnel')
+const OPEN_BROWSER = process.argv.includes('--open')
+// Where the game page is served: this server in production, the Vite dev server otherwise.
+const CLIENT_PORT = SERVE_CLIENT ? PORT : Number(process.env.CLIENT_PORT ?? 5173)
 const envInt = (name: string) => (process.env[name] ? Number(process.env[name]) : undefined)
 
 const rooms = new RoomManager({
@@ -88,13 +96,43 @@ const lobby = registerLobby(io, rooms, {
   planWithJunie: junie ? (request) => junie.plan(request) : undefined,
 })
 
-httpServer.listen(PORT, () => {
+httpServer.listen(PORT, async () => {
+  console.log(`[server] Game server listening on port ${PORT}`)
+  if (TUNNEL && !process.env.PUBLIC_URL) {
+    try {
+      const tunnel = await openTunnel(CLIENT_PORT)
+      setTunnelUrl(tunnel.url)
+    } catch (error) {
+      console.warn(`[tunnel] Could not open the tunnel (${(error as Error).message}). Players on the same Wi-Fi can still join.`)
+    }
+  }
+
   const lan = getLanAddress()
   const publicUrl = getPublicUrl()
-  console.log(`[server] Game server listening on port ${PORT}`)
-  if (SERVE_CLIENT) {
-    console.log(`[server] Local:   http://localhost:${PORT}`)
-    if (lan) console.log(`[server] Network: http://${lan}:${PORT}`)
+  const hostScreen = `http://localhost:${CLIENT_PORT}`
+  if (publicUrl) console.log(`[server] Game address (works from anywhere): ${publicUrl}`)
+  if (lan) console.log(`[server] Same Wi-Fi only: http://${lan}:${CLIENT_PORT}`)
+  console.log(`[server] On this computer: ${hostScreen}`)
+  // Open the host screen on the public address, so the link in the address bar works for everyone.
+  if (OPEN_BROWSER) {
+    const url = `${publicUrl ?? hostScreen}/?host`
+    console.log(`[server] Opening the host screen: ${url}`)
+    openInBrowser(url)
   }
-  if (publicUrl) console.log(`[server] Public:  ${publicUrl}`)
 })
+
+httpServer.on('error', (error: NodeJS.ErrnoException) => {
+  if (error.code !== 'EADDRINUSE') throw error
+  console.error(`[server] Port ${PORT} is already in use. Is Prompt Wars already running? Close it or set PORT to another number.`)
+  process.exit(1)
+})
+
+function openInBrowser(url: string) {
+  const [command, args] =
+    process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+    : process.platform === 'darwin' ? ['open', [url]]
+    : ['xdg-open', [url]]
+  spawn(command, args, { stdio: 'ignore', detached: true }).on('error', () => {
+    console.log(`[server] Open ${url} in your browser to host the game.`)
+  }).unref()
+}
